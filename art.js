@@ -49,7 +49,7 @@ window.SpinArt = (() => {
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
     const windingUp = entity.state === "windup";
-    const body = entity.state === "hit" ? "#fff2de" : "#a194c8";
+    const body = entity.flash > 0 || entity.state === "hit" ? "#fff2de" : "#a194c8";
     shape(ctx, body, [
       [-22, 9], [-25, 1], [-19, -4], [-17, -11], [-10, -12],
       [-6, -18], [2, -15], [9, -18], [14, -12], [19, -10],
@@ -72,3 +72,16 @@ window.SpinArt = (() => {
 
   return { drawSock, drawEnemy };
 })();
+
+window.SC.art = {
+  drawEntity(ctx, entity) {
+    if (window.SC.has(entity, "player")) {
+      window.SpinArt.drawSock(ctx, entity, window.SC.time);
+    } else if (["golem", "lint_golem", "lintGolem"].includes(entity.type)) {
+      window.SpinArt.drawEnemy(ctx, entity);
+    } else {
+      return false;
+    }
+    return true;
+  },
+};
