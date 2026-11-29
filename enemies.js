@@ -402,7 +402,8 @@
                 const side = SC.rand() < 0.5 ? -1 : 1;
                 const sx = clamp(e.x + side * 46, 64, SC.W - 64);
                 const sy = clamp(e.y + 24, 64, SC.H - 64);
-                SC.spawnEnemy(enraged ? 'dryer_sheet' : 'lint_golem', sx, sy);
+                const helper = SC.spawnEnemy(enraged ? 'dryer_sheet' : 'lint_golem', sx, sy);
+                helper.dryerOwner = e;
               }
               const spokes = enraged ? 10 : 7;
               for (let i = 0; i < spokes; i++) {
@@ -449,6 +450,12 @@
         }
       },
       onDeath(e) {
+        for (const helper of SC.query('enemy')) {
+          if (helper.dryerOwner === e) SC.remove(helper);
+        }
+        for (const bullet of SC.query('bullet')) {
+          if (bullet.team === 'enemy') SC.remove(bullet);
+        }
         SC.shake(0.65);
         SC.hitstop(0.09);
         // Spawn floor exit / escape portal in center-north of boss room
@@ -493,9 +500,9 @@
   // ---------------------------------------------------------------- Upgrades & Floor Portal Pickups
   const UPGRADES = {
     staticCharge: {
-      label: '+1 DMG',
+      label: '+0.5 DMG',
       color: '#ff9c42',
-      apply(p) { p.stats.damage += 1; p.stats.shotSize = Math.min(9, p.stats.shotSize + 1); },
+      apply(p) { p.stats.damage += 0.5; p.stats.shotSize = Math.min(9, p.stats.shotSize + 1); },
     },
     twinThread: {
       label: '+1 SHOT',
@@ -505,7 +512,7 @@
     rapidSpin: {
       label: '+RATE',
       color: '#ffd166',
-      apply(p) { p.stats.fireRate *= 1.3; p.stats.shotSpeed *= 1.1; },
+      apply(p) { p.stats.fireRate *= 1.2; p.stats.shotSpeed *= 1.1; },
     },
     fabricSoftener: {
       label: '+SPEED',
