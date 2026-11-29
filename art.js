@@ -686,6 +686,191 @@
   SC.onDraw('floor', drawRoomFloor);
   SC.onDraw('fx', drawFx);
 
+  // ---------------------------------------------------------------- Win Screen Celebration
+  const PILE_SOCKS = [
+    { x: -78, y: 18, rot: -0.45, flip: 1, body: '#c4b5e8', stripe: '#ff7a99', heel: '#8c74c2', s: 1.35 },
+    { x: 76, y: 18, rot: 0.42, flip: -1, body: '#9bd7e8', stripe: '#3b6d9c', heel: '#5ca9c7', s: 1.35 },
+    { x: -52, y: 14, rot: -0.18, flip: 1, body: '#f7d894', stripe: '#e57f59', heel: '#d4a72c', s: 1.45 },
+    { x: 48, y: 15, rot: 0.22, flip: -1, body: '#f2a2b8', stripe: '#faf1d7', heel: '#d46284', s: 1.45 },
+    { x: -16, y: 16, rot: -0.58, flip: 1, body: '#a8dec8', stripe: '#428f78', heel: '#6cb89c', s: 1.4 },
+    { x: 14, y: 17, rot: 0.55, flip: -1, body: '#b3a3db', stripe: '#ffd166', heel: '#7664d2', s: 1.4 },
+    { x: -34, y: 22, rot: 0.14, flip: -1, body: '#e8c4b8', stripe: '#8f5a75', heel: '#c98e7c', s: 1.35 },
+    { x: 32, y: 22, rot: -0.12, flip: 1, body: '#d4cce9', stripe: '#5ad7ff', heel: '#9185ad', s: 1.35 },
+    { x: 0, y: 21, rot: 0.04, flip: 1, body: '#f5b882', stripe: '#73e5cf', heel: '#d98a4e', s: 1.4 },
+  ];
+  const CONFETTI_COLS = ['#73e5cf', '#ffd166', '#ff5c7a', '#9ff0ff', '#faf1d7', '#b89eff'];
+  const winAnim = { active: false, t: 0, confetti: [] };
+
+  function spawnConfettiPiece(burstFromPile) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+    const speed = 130 + Math.random() * 190;
+    return {
+      x: burstFromPile ? SC.W / 2 + (Math.random() - 0.5) * 90 : 72 + Math.random() * (SC.W - 144),
+      y: burstFromPile ? 148 + (Math.random() - 0.5) * 20 : 54 + Math.random() * 70,
+      vx: burstFromPile ? Math.cos(angle) * speed : (Math.random() - 0.5) * 40,
+      vy: burstFromPile ? Math.sin(angle) * speed - 40 : 35 + Math.random() * 55,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 9,
+      w: 5 + Math.random() * 4,
+      h: 2.5 + Math.random() * 2,
+      sway: Math.random() * Math.PI * 2,
+      color: CONFETTI_COLS[Math.floor(Math.random() * CONFETTI_COLS.length)],
+    };
+  }
+
+  SC.onTick((dt, state) => {
+    if (state !== 'win') {
+      if (winAnim.active) {
+        winAnim.active = false;
+        winAnim.t = 0;
+        winAnim.confetti.length = 0;
+      }
+      return;
+    }
+    if (!winAnim.active) {
+      winAnim.active = true;
+      winAnim.t = 0;
+      winAnim.confetti = Array.from({ length: 44 }, (_, i) => spawnConfettiPiece(i < 24));
+    }
+    winAnim.t += dt;
+    for (const c of winAnim.confetti) {
+      c.vx *= Math.exp(-1.7 * dt);
+      c.vy = Math.min(110, c.vy + 140 * dt);
+      c.x += (c.vx + Math.sin(winAnim.t * 3.2 + c.sway) * 22) * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vrot * dt;
+      if (c.y > 490) {
+        c.y = 54;
+        c.x = 72 + Math.random() * (SC.W - 144);
+        c.vy = 45 + Math.random() * 45;
+      }
+      if (c.x < 64) c.x = SC.W - 66;
+      else if (c.x > SC.W - 64) c.x = 66;
+    }
+  });
+
+  function drawPileSock(ctx, s) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot);
+    ctx.scale(s.flip * s.s, s.s);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    shape(ctx, s.body, [
+      [-8, -12], [4, -12], [4, -2], [11, 0], [13, 5],
+      [9, 9], [-3, 9], [-8, 5],
+    ]);
+    ctx.fillStyle = s.stripe;
+    ctx.fillRect(-7, -9, 10, 3.5);
+    oval(ctx, s.heel, 8, 4.5, 3.5, 2.5);
+    ctx.restore();
+  }
+
+  function drawWinHeart(ctx, x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    shape(ctx, '#ff5c7a', [
+      [0, -3], [4, -8], [9, -5], [9, 0], [0, 9], [-9, 0], [-9, -5], [-4, -8],
+    ]);
+    oval(ctx, '#ffc2d0', -3.5, -3, 2, 1.3);
+    ctx.restore();
+  }
+
+  function drawWinScene(ctx) {
+    if (SC.state !== 'win') return;
+    const t = winAnim.t;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+    // Vignette stage replacing the static title/menu sock slot
+    ctx.save();
+    ctx.translate(SC.W / 2, 156);
+    ctx.fillStyle = '#100b1c';
+    ctx.fillRect(-260, -96, 520, 132);
+    ctx.beginPath();
+    ctx.rect(-254, -92, 508, 126);
+    ctx.clip();
+
+    for (let i = 3; i >= 1; i--) {
+      ctx.fillStyle = i === 1 ? '#ffd166' : '#73e5cf';
+      ctx.globalAlpha = 0.06;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 68 * i, 18 * i, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = '#453358';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-210, 30);
+    ctx.lineTo(210, 30);
+    ctx.stroke();
+
+    // Cozy mound of rescued/mismatched socks
+    for (const s of PILE_SOCKS) drawPileSock(ctx, s);
+
+    // Landing + reunion timing
+    const drop = clamp01(t / 0.55);
+    const landed = t >= 0.55;
+    const bounce = landed ? Math.abs(Math.sin(Math.min(1, (t - 0.55) / 0.45) * Math.PI)) * (1 - clamp01((t - 0.55) / 0.45)) * 12 : 0;
+    const happy = t > 1.0 ? Math.abs(Math.sin((t - 1.0) * 4.4)) * 6 : 0;
+    const heroY = -92 + 91 * (drop * drop) - bounce - happy;
+    const twinY = -1 - (landed ? happy * 0.9 : Math.sin(t * 5) * 1.5);
+
+    // Matching twin sock waiting on the right of the pile
+    ctx.save();
+    ctx.translate(23, twinY);
+    ctx.scale(1.9, 1.9);
+    drawSock(ctx, { x: 0, y: 0, facing: Math.PI }, SC.time);
+    ctx.restore();
+
+    // Hero sock dropping onto the left of the pile
+    ctx.save();
+    ctx.translate(-23, heroY);
+    const squash = landed && t < 0.72 ? 1 + (1 - clamp01((t - 0.55) / 0.17)) * 0.16 : 1;
+    ctx.scale(1.9 * squash, 1.9 / squash);
+    drawSock(ctx, { x: 0, y: 0, facing: 0 }, SC.time);
+    ctx.restore();
+
+    // Reunion heart + sparkles
+    if (landed) {
+      const pop = clamp01((t - 0.55) / 0.25);
+      const pulse = pop * (0.95 + Math.sin(t * 6) * 0.12);
+      drawWinHeart(ctx, 0, -40 - happy * 0.6, pulse);
+      for (let i = 0; i < 4; i++) {
+        const ang = t * 1.8 + (i * Math.PI) / 2;
+        const rx = Math.cos(ang) * (36 + Math.sin(t * 3 + i) * 4);
+        const ry = -22 + Math.sin(ang) * 14;
+        ctx.fillStyle = i % 2 === 0 ? '#ffd166' : '#73e5cf';
+        ctx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
+      }
+    }
+    ctx.restore();
+
+    // Confetti shower inside the win card frame
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(60, 50, 840, 444);
+    ctx.clip();
+    ctx.globalAlpha = 0.85;
+    for (const c of winAnim.confetti) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  SC.on('boot', () => SC.onDraw('hud', drawWinScene));
+
   window.SpinArt = { drawSock, drawEnemy, drawDryerSheet, drawEscalator, drawSpecial };
 
   SC.art = {
