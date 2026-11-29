@@ -5,47 +5,190 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DROP — Ride the waveform</title>
 <style>
-  :root{color-scheme:dark;font-family:ui-monospace,monospace;background:#0b0816;color:#f0efff;--mint:#62f5dc;--line:#332b4a}
+  :root{
+    color-scheme:dark;
+    --bg:#06070b;
+    --panel:rgba(14,17,27,.84);
+    --line:rgba(255,255,255,.11);
+    --text:#f3f6fc;
+    --muted:#8a95ad;
+    --mint:#00f0ff;
+    --cyan:#00f0ff;
+    --magenta:#ff2a85;
+    --gold:#ffb800;
+    --lime:#b6ff3b;
+    --mono:ui-monospace,"SFMono-Regular",Menlo,Monaco,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;
+  }
   *{box-sizing:border-box}
-  body{margin:0;padding:clamp(12px,3vw,36px)}
+  html,body{min-height:100%;margin:0}
+  body{
+    padding:clamp(12px,2.5vw,28px);
+    font-family:var(--mono);
+    background:
+      radial-gradient(1100px 520px at 14% -8%,rgba(0,240,255,.13),transparent 60%),
+      radial-gradient(960px 520px at 88% 8%,rgba(255,42,133,.11),transparent 56%),
+      var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+  body.embed{padding:10px;background:var(--bg)}
+  body.embed header,body.embed .status .desktop-hint{display:none}
   main{max-width:1240px;margin:auto}
-  header,.tracks,.status{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  header{justify-content:space-between;margin-bottom:16px}
-  h1{font:900 clamp(36px,7vw,74px)/.9 system-ui;margin:0;letter-spacing:-.09em}
-  h1 span{color:var(--mint)}
-  a{color:var(--mint)}
-  button,label{border:1px solid var(--line);background:#191329;border-radius:8px;color:inherit;padding:10px 14px;font:inherit;cursor:pointer}
-  button:hover,label:hover,button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
-  button:focus-visible,label:focus-within,a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+  header,.tracks,.status{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header{
+    justify-content:space-between;
+    margin-bottom:14px;
+    padding:10px 14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:var(--panel);
+    backdrop-filter:blur(12px);
+  }
+  .brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+  .logo-mark{
+    width:34px;height:34px;border-radius:9px;
+    background:linear-gradient(135deg,var(--cyan),var(--magenta));
+    display:grid;place-items:center;
+    font-family:var(--sans);font-weight:900;font-size:15px;color:#05070b;
+    letter-spacing:-.05em;box-shadow:0 0 20px rgba(0,240,255,.35);
+  }
+  .brand-copy{display:flex;flex-direction:column;line-height:1.1}
+  .brand-copy strong{font-family:var(--sans);font-size:16px;letter-spacing:.14em;font-weight:900}
+  .brand-copy span{font-size:10px;color:var(--muted);letter-spacing:.08em}
+  .nav-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .nav-link{
+    padding:7px 12px;border-radius:9px;border:1px solid var(--line);
+    background:rgba(255,255,255,.04);color:var(--text);text-decoration:none;
+    font-family:var(--sans);font-size:12px;font-weight:600;
+    transition:border-color .15s ease,background .15s ease,color .15s ease;
+  }
+  .nav-link:hover{border-color:var(--cyan);background:rgba(0,240,255,.09);color:var(--cyan)}
+  button,label{
+    border:1px solid var(--line);background:rgba(17,21,34,.88);border-radius:999px;
+    color:var(--muted);padding:9px 14px;font:inherit;font-size:12px;cursor:pointer;
+    transition:all .15s ease;
+  }
+  button:hover:not(:disabled),label:hover{border-color:rgba(255,255,255,.32);color:var(--text)}
+  button[data-track="0"][aria-pressed=true]{
+    background:var(--cyan);border-color:var(--cyan);color:#04060b;font-weight:700;
+    box-shadow:0 0 18px rgba(0,240,255,.32);
+  }
+  button[data-track="1"][aria-pressed=true]{
+    background:var(--magenta);border-color:var(--magenta);color:#fff;font-weight:700;
+    box-shadow:0 0 18px rgba(255,42,133,.35);
+  }
+  label.drop-pill{border-style:dashed;border-color:rgba(0,240,255,.45);color:var(--cyan)}
+  #pause{margin-left:auto;border-radius:10px;color:var(--text)}
+  #pause:disabled{opacity:.42;cursor:default}
+  button:focus-visible,label:focus-within,a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
   label input{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .stage{position:relative;margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0b0816}
+  .stage{
+    position:relative;margin-top:12px;border:1px solid var(--line);
+    border-radius:16px;overflow:hidden;background:#04050a;
+    box-shadow:0 24px 64px rgba(0,0,0,.55);
+  }
+  .stage.drag-over::after{
+    content:"DROP AUDIO FILE TO GENERATE 3D COURSE";
+    position:absolute;inset:12px;border:2px dashed var(--cyan);border-radius:12px;
+    background:rgba(4,8,16,.86);display:grid;place-items:center;
+    font-size:14px;letter-spacing:.12em;color:var(--cyan);z-index:10;pointer-events:none;
+  }
   canvas{display:block;width:100%;height:clamp(300px,62vh,660px);touch-action:none}
-  .readout{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:8px;padding:14px;pointer-events:none;font-size:clamp(11px,2.8vw,14px);font-weight:bold;text-shadow:0 2px 4px #090313}
-  #phase{color:var(--mint)}
-  .status{justify-content:space-between;margin-top:10px;color:#c7bed9;font-size:13px}
-  progress{display:block;width:100%;height:5px;accent-color:var(--mint)}
+  body.embed canvas{height:clamp(220px,54vh,340px)}
+  .readout{
+    position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;
+    gap:8px;padding:12px 14px;pointer-events:none;font-size:clamp(11px,2.4vw,13px);font-weight:700;
+  }
+  .readout span{
+    padding:5px 10px;border-radius:8px;background:rgba(6,7,11,.72);
+    border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(8px);
+  }
+  .readout span:empty{display:none}
+  #phase{color:var(--magenta);border-color:rgba(255,42,133,.5);box-shadow:0 0 14px rgba(255,42,133,.28)}
+  #score{color:var(--cyan)}
+  .results-overlay{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    padding:18px;background:rgba(5,7,13,.78);backdrop-filter:blur(10px);z-index:5;
+  }
+  .results-overlay.show{display:flex}
+  .results-card{
+    width:min(440px,100%);padding:20px 22px;border-radius:16px;
+    border:1px solid rgba(0,240,255,.35);background:rgba(13,17,28,.94);
+    box-shadow:0 20px 56px rgba(0,0,0,.65);font-family:var(--sans);
+  }
+  .results-eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--cyan);text-transform:uppercase}
+  .results-card h2{margin:4px 0 12px;font-size:22px;letter-spacing:-.02em}
+  .results-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .res-stat{
+    padding:10px;border-radius:10px;background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);text-align:center;
+  }
+  .res-stat span{display:block;font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase}
+  .res-stat strong{display:block;margin-top:3px;font-family:var(--mono);font-size:18px;color:var(--text)}
+  .res-stat.acc strong{color:var(--lime)}
+  .results-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .results-actions button,.results-actions a{
+    flex:1 1 120px;text-align:center;text-decoration:none;border-radius:10px;padding:10px 12px;
+    font-family:var(--sans);font-size:12px;font-weight:700;
+  }
+  .btn-replay{background:linear-gradient(135deg,var(--cyan),#38bdf8);color:#04060b;border:none}
+  .btn-swap{background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line)}
+  .status{justify-content:space-between;margin-top:10px;color:var(--muted);font-size:12px}
+  progress{display:block;width:100%;height:5px;accent-color:var(--cyan);background:#0c0f1b;border:none}
 </style>
 </head>
 <body>
 <main>
-  <header><h1>DROP<span>.</span></h1><a href="deck.html">Pitch deck ↗</a></header>
+  <header>
+    <a class="brand" href="mockup.html">
+      <div class="logo-mark">D//</div>
+      <div class="brand-copy">
+        <strong>DROP</strong>
+        <span>WEBGL2 RHYTHM RUNNER</span>
+      </div>
+    </a>
+    <div class="nav-links">
+      <a class="nav-link" href="mockup.html">Song DNA &amp; Studio &rarr;</a>
+      <a class="nav-link" href="deck.html">Pitch Deck &#8599;</a>
+    </div>
+  </header>
   <div class="tracks" aria-label="Choose a track">
-    <button data-track="0" aria-pressed="false">Voltage · 132 BPM</button>
-    <button data-track="1" aria-pressed="false">Velvet Drift · 96 BPM</button>
-    <label>Choose audio<input id="file" type="file" accept="audio/*"></label>
+    <button data-track="0" aria-pressed="false">01 // Voltage · 132 BPM</button>
+    <button data-track="1" aria-pressed="false">02 // Velvet Drift · 96 BPM</button>
+    <label class="drop-pill">+ Drop Audio<input id="file" type="file" accept="audio/*"></label>
     <button id="pause" disabled>Pause</button>
   </div>
-  <div class="stage">
+  <div class="stage" id="stage">
     <canvas tabindex="0" aria-label="3D rhythm course"></canvas>
     <div class="readout"><span id="track">VOLTAGE</span><span id="phase"></span><span id="score">0 CLEAN</span></div>
+    <div class="results-overlay" id="resultsOverlay" aria-live="polite">
+      <div class="results-card">
+        <div class="results-eyebrow" id="resFingerprint">COURSE COMPLETE</div>
+        <h2 id="resTitle">VOLTAGE</h2>
+        <div class="results-grid">
+          <div class="res-stat acc"><span>Accuracy</span><strong id="resAcc">100%</strong></div>
+          <div class="res-stat"><span>Clean Gates</span><strong id="resClean">0/0</strong></div>
+          <div class="res-stat"><span>Hits</span><strong id="resHits">0</strong></div>
+        </div>
+        <div class="results-actions">
+          <button class="btn-replay" id="resReplay">Replay Run</button>
+          <button class="btn-swap" id="resSwap">Swap Track</button>
+        </div>
+      </div>
+    </div>
     <progress id="progress" max="1" value="0" aria-label="Track progress"></progress>
   </div>
-  <div class="status"><span id="message" role="status">Choose a track to play, or drop an audio file onto the course.</span><span>← → / A D / DRAG TO STEER</span></div>
+  <div class="status"><span id="message" role="status">Choose a track to play, or drop an audio file onto the course.</span><span class="desktop-hint">&larr; &rarr; / A D / DRAG TO STEER</span></div>
 </main>
 <script src="analysis.js"></script>
 <script src="game.js"></script>
 <script>
 (() => {
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    document.body.classList.add('embed');
+  }
+  const stage = document.querySelector('#stage');
   const canvas = document.querySelector('canvas');
   const pause = document.querySelector('#pause');
   const message = document.querySelector('#message');
@@ -53,9 +196,17 @@
   const phase = document.querySelector('#phase');
   const track = document.querySelector('#track');
   const score = document.querySelector('#score');
+  const resultsOverlay = document.querySelector('#resultsOverlay');
+  const resFingerprint = document.querySelector('#resFingerprint');
+  const resTitle = document.querySelector('#resTitle');
+  const resAcc = document.querySelector('#resAcc');
+  const resClean = document.querySelector('#resClean');
+  const resHits = document.querySelector('#resHits');
+  const resReplay = document.querySelector('#resReplay');
+  const resSwap = document.querySelector('#resSwap');
   const buttons = [...document.querySelectorAll('[data-track]')];
   const demos = [];
-  let runner, context, source, map, pending = 0, elapsed = 0, started = 0, playing = false;
+  let runner, context, source, map, pending = 0, elapsed = 0, started = 0, playing = false, activeIndex = 0;
 
   const clock = () => playing ? elapsed + context.currentTime - started : elapsed;
   function stop() {
@@ -66,6 +217,7 @@
     source = null;
   }
   function play() {
+    resultsOverlay.classList.remove('show');
     source = context.createBufferSource();
     source.buffer = map.audioBuffer;
     source.connect(context.destination);
@@ -83,11 +235,19 @@
       elapsed = map.duration;
       pause.textContent = 'Replay';
       message.textContent = state.score + ' of ' + state.total + ' gates cleared. Replay or switch tracks.';
+      const acc = Math.round((state.score / Math.max(1, state.total)) * 100);
+      resFingerprint.textContent = 'COURSE COMPLETE · #' + (map.fingerprint || 'DROP-RUN').toUpperCase();
+      resTitle.textContent = map.title.toUpperCase() + ' · ' + Math.round(map.bpm) + ' BPM';
+      resAcc.textContent = acc + '%';
+      resClean.textContent = state.score + '/' + state.total;
+      resHits.textContent = String(state.hits);
+      resultsOverlay.classList.add('show');
     }
   }
   function load(nextMap) {
     map = nextMap;
     elapsed = 0;
+    resultsOverlay.classList.remove('show');
     track.textContent = map.title.toUpperCase() + ' · ' + Math.round(map.bpm) + ' BPM';
     runner.load(map, clock);
   }
@@ -114,10 +274,12 @@
         if (request === pending) message.textContent = 'Analyzing ' + file.name + ' · ' + Math.round(value * 100) + '%';
       } }) : (demos[index] ||= DROP.builtIn(context, index === 1));
       if (request !== pending) return;
+      if (index === 0 || index === 1) activeIndex = index;
       load(nextMap);
       play();
       pause.disabled = false;
       buttons[index]?.setAttribute('aria-pressed', 'true');
+      if (window.parent !== window) window.parent.postMessage({ type: 'drop-state', trackIndex: index }, '*');
       message.textContent = 'Steer through the gold opening. The drop launches you automatically.';
       canvas.focus({ preventScroll: true });
     } catch (error) {
@@ -141,14 +303,38 @@
     play();
     canvas.focus({ preventScroll: true });
   });
+  resReplay.addEventListener('click', () => pause.click());
+  resSwap.addEventListener('click', () => choose(activeIndex === 0 ? 1 : 0));
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'drop-track' && (data.index === 0 || data.index === 1)) choose(data.index);
+    if (data.type === 'drop-pause' && playing) {
+      stop();
+      pause.textContent = 'Resume';
+    }
+  });
   const file = document.querySelector('#file');
   file.addEventListener('change', () => {
     if (file.files[0]) choose(-1, file.files[0]);
     file.value = '';
   });
-  document.addEventListener('dragover', event => event.preventDefault());
+  document.addEventListener('dragenter', event => {
+    event.preventDefault();
+    stage.classList.add('drag-over');
+  });
+  document.addEventListener('dragover', event => {
+    event.preventDefault();
+    stage.classList.add('drag-over');
+  });
+  document.addEventListener('dragleave', event => {
+    if (!event.relatedTarget || !document.contains(event.relatedTarget)) {
+      stage.classList.remove('drag-over');
+    }
+  });
   document.addEventListener('drop', event => {
     event.preventDefault();
+    stage.classList.remove('drag-over');
     if (event.dataTransfer.files[0]) choose(-1, event.dataTransfer.files[0]);
   });
 })();
