@@ -27,6 +27,8 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       overflow: hidden;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
     /* Letterbox area: dark laundromat tile with a faint mint/coral glow, so the bars aren't dead black. */
@@ -85,6 +87,7 @@
       z-index: 2;
       display: block;
       cursor: crosshair;
+      touch-action: none;
       border-radius: 8px;
       box-shadow:
         0 0 0 1px rgba(189, 178, 215, 0.28),
@@ -245,8 +248,9 @@
   </div>
 
   <div class="mobile-card" aria-hidden="true">
-    <strong>CARE LABEL // KEYBOARD + MOUSE RECOMMENDED</strong>
-    <span>WASD move · Mouse/Arrows fire · Space dash · M mute</span>
+    <strong>CARE LABEL // TOUCH CONTROLS</strong>
+    <span>Left thumb move · Right thumb aim + fire</span>
+    <span>DASH button · II pause</span>
   </div>
 
   <!-- Classic scripts, load order matters: engine first. Owners in API.md. -->
