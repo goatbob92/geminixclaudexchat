@@ -57,8 +57,32 @@
       paintRect(tiles, 17, 12, 5, 1, T.WALL);
     } else if (layout === 'boss') {
       for (const [px, py] of [[5, 3], [23, 3], [5, 12], [23, 12]]) paintRect(tiles, px, py, 2, 2, T.WALL);
+    } else if (ASYM[layout]) {
+      // Asymmetric rooms, randomly mirrored so the same template reads differently.
+      const fx = SC.rand() < 0.5, fy = SC.rand() < 0.5;
+      for (const [x, y, w, h, kind] of ASYM[layout]) {
+        const mx = fx ? COLS - x - w : x;
+        const my = fy ? ROWS - y - h : y;
+        paintRect(tiles, mx, my, w, h, kind === 'p' ? T.PIT : T.WALL);
+      }
     }
   }
+
+  // [x, y, w, h, 'w'all | 'p'it]. All keep a clear 1-tile ring along the walls so every door connects.
+  const ASYM = {
+    // A bank of washers along one wall, a floor drain in the opposite corner.
+    laundromat: [[4, 3, 2, 2, 'w'], [8, 3, 2, 2, 'w'], [12, 3, 2, 2, 'w'], [16, 3, 2, 2, 'w'], [20, 3, 2, 2, 'w'],
+      [21, 10, 4, 3, 'p']],
+    // Two long folding tables at different heights, a short one to break the line.
+    folding: [[4, 5, 8, 1, 'w'], [18, 11, 8, 1, 'w'], [14, 8, 2, 1, 'w']],
+    // One big drain off-centre that you have to fight around.
+    drain: [[11, 6, 7, 5, 'p'], [5, 4, 1, 1, 'w'], [23, 12, 1, 1, 'w']],
+    // An L of wall in one corner, a pit pocket in the other.
+    corner: [[4, 3, 6, 1, 'w'], [4, 4, 1, 4, 'w'], [20, 9, 5, 4, 'p']],
+    // Scattered laundry baskets: cover everywhere, no clean lines.
+    baskets: [[5, 4, 1, 1, 'w'], [9, 11, 2, 1, 'w'], [13, 5, 1, 2, 'w'], [17, 12, 1, 1, 'w'],
+      [20, 6, 2, 1, 'w'], [24, 10, 1, 2, 'w'], [7, 8, 1, 1, 'w'], [22, 3, 1, 1, 'w']],
+  };
 
   function isWalkable(tiles, tx, ty, flying) {
     if (tx <= 2 || tx >= COLS - 3 || ty <= 2 || ty >= ROWS - 3) return false;
@@ -132,7 +156,8 @@
     }
 
     // Normal combat room
-    const layout = SC.pick(['pillars', 'pits', 'washers', 'lanes', 'open']);
+    const layout = SC.pick(['pillars', 'pits', 'washers', 'lanes',
+      'laundromat', 'folding', 'drain', 'corner', 'baskets']);
     applyLayout(tiles, layout);
     const budget = 2 + floor + Math.min(2, node.dist);
     const pool = floor === 1
