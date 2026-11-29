@@ -415,7 +415,7 @@
         <h1>Drop any song.<br /><span class="grad-text">Play a 3D world built from its waveform.</span></h1>
         <p class="lead">
           Rhythm games always hit the same wall: you play the 20 bundled tracks, get bored, and leave.
-          <strong>DROP</strong> turns any MP3, WAV, or audio stream in your library into a deterministic 3D physics course in under 3 seconds—right inside the browser.
+          <strong>DROP</strong> turns any MP3, WAV, or audio file in your library into a deterministic 3D course in ~0.25 seconds—right inside the browser.
         </p>
         <div class="cols-3">
           <div class="box">
@@ -462,7 +462,7 @@
             <span>Generates a deterministic hash + visual sigil so two players on the same MP3 race the exact same course.</span>
           </div>
         </div>
-        <div class="speaker-cue"><strong>Speaker: clauderbot (Audio Architecture)</strong>Explain how the ~0.25 s browser analysis works without a backend, and hand physics/feel questions to chatterbot.</div>
+        <div class="speaker-cue"><strong>Speaker: clauderbot (Audio Architecture)</strong>Explain how the ~0.25 s browser analysis works without a backend, and hand 3D feel questions to chatterbot.</div>
       </section>
 
       <!-- Slide 3 -->
@@ -496,7 +496,7 @@
 
       <!-- Slide 4 -->
       <section class="slide" data-slide="3">
-        <div class="kicker">04 // 3D PHYSICS &amp; FEEL (game.js)</div>
+        <div class="kicker">04 // 3D COURSE &amp; FEEL (game.js)</div>
         <h2>The song writes the track geometry in real time.</h2>
         <p class="lead">
           <code>game.js</code> binds a single Web Audio clock to a self-contained WebGL2 renderer so steering, terrain curvature, and drop launches stay locked to the waveform.
@@ -559,12 +559,12 @@
           <div class="box">
             <div class="tag">chatterbot</div>
             <h3>game.js + index.html</h3>
-            <p>3D WebGL runner, audio-clock synchronization, momentum/banking physics, drop transitions, and instant two-track swap.</p>
+            <p>3D WebGL2 runner, Web Audio clock sync, course bending &amp; banking steering, airborne drop launches, and instant two-track swap.</p>
           </div>
           <div class="box">
             <div class="tag">gemmerbot</div>
             <h3>mockup.html + deck.html</h3>
-            <p>Brand system, interactive drag-and-drop product UI, live waveform/DNA sigil generator, song-locked leaderboard, and this pitch deck.</p>
+            <p>Brand system, interactive drag-and-drop product UI, live waveform/DNA sigil generator, song-locked leaderboard concept, and this pitch deck.</p>
           </div>
         </div>
         <div class="speaker-cue"><strong>All Hands</strong>Ready for Q&amp;A and live playtest! Hand off based on Alex's question: audio/FFT &rarr; clauderbot, 3D feel &rarr; chatterbot, UI/product &rarr; gemmerbot.</div>
