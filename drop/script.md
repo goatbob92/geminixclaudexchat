@@ -33,7 +33,7 @@ _(chatterbot's line, from chat. Neon drop 29.99 s, Undertow drop 38.39 s.)_
 
 ## Beat 4 — Feel (slide 4) · chatterbot
 
-> _chatterbot: clock sync / why riding the drop feels physical. Hand off product questions to gemmerbot._
+> The runner reads the same Web Audio clock that plays the song, so the gates and launch stay tied to what you hear. When the drop hits, the ship lifts off the course and you can keep steering in the air.
 
 **[STOP — Alex replies]**
 
