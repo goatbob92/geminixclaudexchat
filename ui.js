@@ -1,4 +1,4 @@
-// ui.js: SPIN CYCLE HUD, minimap, event banners, and menus. Round 2 owner: Gemini.
+// ui.js: SPIN CYCLE HUD, minimap, event banners, and menus. Round 2: Gemini. Round 3: Claude.
 (() => {
   const SC = window.SC;
   const cream = "#faf1d7";
@@ -197,8 +197,45 @@
     ctx.fillStyle = overButton() ? cream : mint;
     ctx.fillRect(button.x, button.y, button.w, button.h);
     label(ctx, title ? "START CYCLE" : "RUN IT BACK", SC.W / 2, 374, "bold 16px monospace", "#171028");
-    label(ctx, "WASD MOVE   ·   MOUSE / ARROWS FIRE   ·   SPACE DASH   ·   ESC PAUSE",
-      SC.W / 2, 441, "13px monospace", muted);
+    label(ctx, "WASD MOVE   ·   MOUSE / ARROWS FIRE   ·   SPACE DASH   ·   ESC PAUSE   ·   M MUTE",
+      SC.W / 2, 430, "13px monospace", muted);
+    if (title) {
+      label(ctx, "READ THE TELLS:  AMBER EYES = LUNGE   ·   GLOW = SPARKS   ·   TREAD STOPS = CHARGE",
+        SC.W / 2, 458, "11px monospace", "#8f83ab");
+      label(ctx, "Clear rooms to open doors. Spend lint at the $ shop. The Dryer waits behind the B.",
+        SC.W / 2, 476, "11px monospace", "#8f83ab");
+    } else if (state === "dead") {
+      label(ctx, "TIP: " + tips[tipIdx], SC.W / 2, 466, "12px monospace", gold);
+    }
+  }
+
+  const tips = [
+    "Dashing makes you briefly invulnerable. Dash through bullets, not away.",
+    "Enemies freeze for a beat when you hit them. Keep firing.",
+    "The Dryer glows before every pattern. Move on the glow, not the bullets.",
+    "Shops don't restock. Pick the upgrade over the heart when you're healthy.",
+    "Escalators turn onto your row or column. Don't stand in line.",
+  ];
+  let tipIdx = 0;
+  SC.on("gameOver", () => { tipIdx = Math.floor(Math.random() * tips.length); });
+
+  // Low hp: a pulsing red edge so you notice before the last hit, not after.
+  function lowHpVignette(ctx) {
+    const p = SC.player;
+    if (!p || p.hp > 2 || p.hp <= 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(SC.time * (p.hp <= 1 ? 9 : 5.5));
+    const a = (p.hp <= 1 ? 0.34 : 0.2) * (0.55 + 0.45 * pulse);
+    const g = ctx.createRadialGradient(SC.W / 2, SC.H / 2, SC.H * 0.35, SC.W / 2, SC.H / 2, SC.W * 0.62);
+    if (!g || !g.addColorStop) return; // headless stub canvas
+    g.addColorStop(0, "rgba(255,92,122,0)");
+    g.addColorStop(1, `rgba(255,92,122,${a.toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, SC.W, SC.H);
+  }
+
+  function muteIcon(ctx) {
+    if (!SC.audio || !SC.audio.muted) return;
+    label(ctx, "MUTED (M)", SC.W - 36, SC.H - 20, "bold 10px monospace", muted, "right");
   }
 
   SC.onDraw("hud", (ctx) => {
@@ -206,6 +243,7 @@
     const { state } = SC;
     if (state === "title" || state === "dead" || state === "win") menu(ctx, state);
     else if (SC.player) {
+      lowHpVignette(ctx);
       hud(ctx);
       if (state === "paused") {
         ctx.fillStyle = "#100b1cd9";
@@ -221,6 +259,7 @@
           SC.W / 2, 342, "13px monospace", muted);
       }
     }
+    muteIcon(ctx);
     ctx.restore();
   });
 })();
