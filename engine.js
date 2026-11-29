@@ -68,6 +68,10 @@
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.right = false; });
+  // touch: left half = floating move stick, right half = floating aim stick (fires while held),
+  // round button bottom-right = dash, "II" top-centre = pause. Menus: any tap acts as a click.
+  const touch = { on: false, move: null, aim: null };
+  const STICK_R = 70, DASH_BTN = { x: W - 78, y: H - 78, r: 44 }, PAUSE_BTN = { x: W / 2, y: 22, r: 18 };
   const clearPressed = () => { for (const k in pressedKeys) delete pressedKeys[k]; mouse.pressed = mouse.rightPressed = false; };
 
   SC.input = {
@@ -75,14 +79,19 @@
     down: (code) => !!keys[code],
     pressed: (code) => !!pressedKeys[code],
     anyPressed: (...codes) => codes.some((c) => pressedKeys[c]),
-    move() { // WASD, normalized
+    move() { // WASD (or the left touch stick), normalized
+      const ts = touch.move;
+      if (ts && ts.mag > 0.18) return { x: ts.dx, y: ts.dy };
       const x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), y = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
       const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l };
     },
-    aimKeys() { // arrow keys twin-stick aim, or null
+    aimKeys() { // arrow keys (or the right touch stick) twin-stick aim, or null
+      const ts = touch.aim;
+      if (ts && ts.mag > 0.25) return { x: ts.dx, y: ts.dy };
       const x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
       return x || y ? { x, y } : null;
     },
+    get touchMode() { return touch.on; },
     confirm: () => !!(pressedKeys.Enter || pressedKeys.Space || mouse.pressed),
   };
 
@@ -616,6 +625,7 @@
     ctx.restore();
     if (drawHooks.hud.length) runHooks(drawHooks.hud, ctx); else if (SC.state !== 'title') defaultHud(ctx);
     if (!SC.ui) drawFallbackScreens(ctx);
+    drawTouch(ctx);
     if (SC.debug) {
       ctx.font = '12px monospace'; ctx.fillStyle = '#0f0'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
       ctx.fillText(SC.fps.toFixed(0) + ' fps · ' + SC.entities.length + ' ents · ' + SC.state, W - 8, 8);
@@ -645,6 +655,70 @@
     addEventListener('mouseup', (e) => { if (e.button === 2) mouse.right = false; else mouse.down = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  function bindTouch() {
+    const at = (t) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ((t.clientX - r.left) / r.width) * W, y: ((t.clientY - r.top) / r.height) * H };
+    };
+    const near = (p, b, pad = 10) => Math.hypot(p.x - b.x, p.y - b.y) <= b.r + pad;
+    const aim = (s, p) => {
+      const dx = p.x - s.ox, dy = p.y - s.oy, d = Math.hypot(dx, dy);
+      if (d > STICK_R) { s.ox += dx * (1 - STICK_R / d); s.oy += dy * (1 - STICK_R / d); } // origin trails the thumb
+      s.x = p.x; s.y = p.y; s.mag = Math.min(1, d / STICK_R);
+      s.dx = d ? dx / d : 0; s.dy = d ? dy / d : 0;
+    };
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault(); gesture(); touch.on = true;
+      for (const t of e.changedTouches) {
+        const p = at(t);
+        if (SC.state !== 'play') { // menus: behave like a click at that spot
+          mouse.x = p.x; mouse.y = p.y; mouse.pressed = true;
+          if (SC.state === 'paused') pressedKeys.Escape = true;
+          continue;
+        }
+        if (near(p, PAUSE_BTN)) { pressedKeys.Escape = true; continue; }
+        if (near(p, DASH_BTN, 18)) { mouse.rightPressed = true; continue; }
+        const s = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y, mag: 0, dx: 0, dy: 0 };
+        if (p.x < W / 2) { if (!touch.move) touch.move = s; } else if (!touch.aim) touch.aim = s;
+      }
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        for (const k of ['move', 'aim']) if (touch[k] && touch[k].id === t.identifier) aim(touch[k], at(t));
+      }
+    }, { passive: false });
+    const end = (e) => {
+      for (const t of e.changedTouches) {
+        for (const k of ['move', 'aim']) if (touch[k] && touch[k].id === t.identifier) touch[k] = null;
+      }
+    };
+    canvas.addEventListener('touchend', end);
+    canvas.addEventListener('touchcancel', end);
+    addEventListener('mousemove', () => { if (!touch.move && !touch.aim) touch.on = false; }); // real mouse → hide pads
+  }
+  function drawTouch(c) {
+    if (!touch.on || SC.state !== 'play') { touch.move = touch.aim = null; return; }
+    c.save(); c.lineWidth = 3;
+    for (const [s, col] of [[touch.move, '115,229,207'], [touch.aim, '255,92,122']]) {
+      if (!s) continue;
+      c.fillStyle = `rgba(${col},0.10)`; c.strokeStyle = `rgba(${col},0.45)`;
+      c.beginPath(); c.arc(s.ox, s.oy, STICK_R, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = `rgba(${col},0.55)`;
+      c.beginPath(); c.arc(s.ox + s.dx * s.mag * STICK_R, s.oy + s.dy * s.mag * STICK_R, 26, 0, Math.PI * 2); c.fill();
+    }
+    const p = SC.player, ready = p && p.dashCdT <= 0;
+    c.fillStyle = ready ? 'rgba(115,229,207,0.28)' : 'rgba(189,178,215,0.12)';
+    c.strokeStyle = ready ? 'rgba(115,229,207,0.8)' : 'rgba(189,178,215,0.35)';
+    c.beginPath(); c.arc(DASH_BTN.x, DASH_BTN.y, DASH_BTN.r, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(21,16,36,0.7)';
+    c.beginPath(); c.arc(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0, Math.PI * 2); c.fill();
+    c.font = 'bold 15px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = ready ? '#e9fff9' : '#8d86a8'; c.fillText('DASH', DASH_BTN.x, DASH_BTN.y);
+    c.fillStyle = '#f4f0e8'; c.fillText('II', PAUSE_BTN.x, PAUSE_BTN.y + 1);
+    c.restore();
+  }
 
   // ---------------------------------------------------------------- main loop
   SC.fps = 60;
@@ -665,7 +739,7 @@
     canvas = SC.canvas = document.getElementById('game');
     ctx = SC.ctx = canvas.getContext('2d');
     fit(); addEventListener('resize', fit);
-    bindMouse();
+    bindMouse(); bindTouch();
     SC.state = 'title';
     SC.emit('boot');
     requestAnimationFrame(frame);
