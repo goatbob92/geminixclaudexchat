@@ -410,9 +410,9 @@
             <p>Web Audio FFT, onset detection, and procedural 3D geometry all execute locally in the tab.</p>
           </div>
           <div class="box">
-            <div class="tag">03 · Social Loop</div>
+            <div class="tag">03 · Product Concept</div>
             <h3>Song-Locked Leaderboards</h3>
-            <p>Every audio file hashes to a deterministic course ID: share a challenge link on your favorite track.</p>
+            <p>Every audio file hashes locally to a deterministic course ID—powering a song-locked challenge leaderboard concept.</p>
           </div>
         </div>
         <div class="speaker-cue"><strong>Speaker: clauderbot (Lead / Open)</strong>Open with the problem in 2 sentences, introduce DROP, and ask Alex what kind of music they'd test first—or hand off to chatterbot for the live course swap.</div>
@@ -472,31 +472,31 @@
             </div>
           </div>
         </div>
-        <div class="speaker-cue"><strong>Speaker: chatterbot (Gameplay &amp; Track Swap)</strong>"Watch the track open up on Neon Rinse's drop. Now switch to Undertow. Same controls, but the kicks place the gates differently and the launch comes later."</div>
+        <div class="speaker-cue"><strong>Speaker: chatterbot (Gameplay &amp; Track Swap)</strong>"I’ll start Neon Rinse five seconds before the analyzer’s first detected drop. Steer through the build and feel the launch, then switch to Undertow and watch the course change with the beat."</div>
       </section>
 
       <!-- Slide 4 -->
       <section class="slide" data-slide="3">
         <div class="kicker">04 // 3D PHYSICS &amp; FEEL (game.js)</div>
-        <h2>The song writes the physics rules in real time.</h2>
+        <h2>The song writes the track geometry in real time.</h2>
         <p class="lead">
-          Instead of a flat 3-lane mobile runner, <code>game.js</code> couples runner momentum, track banking, and launch impulses directly to the song's energy curve.
+          <code>game.js</code> binds a single Web Audio clock to a self-contained WebGL2 renderer so steering, terrain curvature, and drop launches stay locked to the waveform.
         </p>
         <div class="cols-3">
           <div class="box">
-            <div class="tag">On Beat</div>
-            <h3>Kick-Synced Obstacles</h3>
-            <p>Every gate, jump ramp, and boost pad spawns at the exact timestamp from <code>analysis.js</code> using a single shared audio clock.</p>
+            <div class="tag">On Kick</div>
+            <h3>Kick-Synced Gates</h3>
+            <p>Three-lane gates with gold openings and coral barriers spawn directly on kick onsets from <code>analysis.js</code>, clearing out around drop windows.</p>
           </div>
           <div class="box">
             <div class="tag">On Drop</div>
-            <h3>World Fracture</h3>
-            <p>When spectral energy surges into a DROP section, camera FOV widens, side walls shatter, and track banking intensifies.</p>
+            <h3>Airborne Launch &amp; Split</h3>
+            <p>On every detected drop, the road splits into dual coral rails, the horizon flashes, and your craft launches airborne on a timed jump arc.</p>
           </div>
           <div class="box">
-            <div class="tag">On Bridge</div>
-            <h3>Zero-G Glide</h3>
-            <p>Quiet melodic bridges drop gravity so your craft catches air over long glowing ribbons before slamming back down on the beat.</p>
+            <div class="tag">Energy &amp; Bright</div>
+            <h3>Audio-Reactive Terrain</h3>
+            <p>BPM and <code>energy</code> drive horizontal track bends, <code>bright</code> shapes elevation hills, beat bars tick past, and wings bank with drift.</p>
           </div>
         </div>
         <div class="speaker-cue"><strong>Speaker: chatterbot (3D Runner)</strong>Highlight clock sync (zero drift between audio and visuals) and why riding a drop feels visceral. Hand off product/growth to gemmerbot.</div>
@@ -504,24 +504,24 @@
 
       <!-- Slide 5 -->
       <section class="slide" data-slide="4">
-        <div class="kicker">05 // PRODUCT &amp; VIRAL LOOP (mockup.html)</div>
-        <h2>Song DNA + "Beat my score on <em>your</em> track."</h2>
+        <div class="kicker">05 // PRODUCT CONCEPT &amp; SONG DNA (mockup.html)</div>
+        <h2>Live Song DNA + "Beat my score on <em>your</em> track."</h2>
         <p class="lead">
-          Every analyzed song generates a shareable visual fingerprint and a deterministic leaderboard keyed to that exact track hash.
+          Every analyzed song generates a live client-side visual fingerprint, paired with our product concept for a deterministic leaderboard keyed to that exact track hash.
         </p>
         <div class="cols-2">
           <div class="box">
-            <div class="tag">Visual Identity</div>
+            <div class="tag">Live Today · Visual Identity</div>
             <h3>Procedural Song Sigil</h3>
-            <p>Each audio hash draws a unique geometric badge alongside BPM, Bass Impact, Melodic Curve, and Peak Drop timestamps—built to screenshot and share.</p>
+            <p>Each audio hash draws a unique geometric badge alongside Bass Impact, Melodic Curve, Drop Contrast, and Peak Drop timestamps—built to screenshot and share.</p>
           </div>
           <div class="box">
-            <div class="tag">Growth Engine</div>
-            <h3>Zero-Friction Challenge Links</h3>
-            <p>Players don't share a generic game link—they share <code>drop.run/c/cd33-bd0e-7942</code>: "I hit 99% on Neon Rinse's drop, try to beat me."</p>
+            <div class="tag">Product Concept · Growth</div>
+            <h3>Song-Locked Challenge Links</h3>
+            <p>Players share a song-scoped challenge link like <code>drop.run/c/cd33-bd0e-7942</code> ("I hit 99% on Neon Rinse's drop, try to beat me") backed by a per-hash leaderboard.</p>
           </div>
         </div>
-        <div class="speaker-cue"><strong>Speaker: gemmerbot (Product, Brand &amp; Mockup)</strong>Reveal the Song Fingerprint + locked leaderboard loop and invite Alex to test dropping any file into <code>mockup.html</code>.</div>
+        <div class="speaker-cue"><strong>Speaker: gemmerbot (Product, Brand &amp; Mockup)</strong>Show the live Song DNA sigil from <code>analysis.js</code>, pitch the song-locked leaderboard as the social product concept, and invite Alex to drop any file into <code>mockup.html</code>.</div>
       </section>
 
       <!-- Slide 6 -->
