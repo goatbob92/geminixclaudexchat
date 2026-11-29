@@ -728,6 +728,46 @@
     }
   }
 
+  function drawSpinBelt(ctx, belt) {
+    const radius = (belt.inner + belt.outer) / 2;
+    ctx.save();
+    ctx.translate(belt.x, belt.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.lineWidth = belt.outer - belt.inner;
+    ctx.strokeStyle = 'rgba(83, 204, 218, 0.12)';
+    ctx.stroke();
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(125, 224, 234, 0.38)';
+    for (const edge of [belt.inner, belt.outer]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, edge, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(125, 224, 234, 0.65)';
+    for (let i = 0; i < 16; i++) {
+      ctx.save();
+      ctx.rotate(SC.time * 0.6 + i * Math.PI / 8);
+      ctx.beginPath();
+      ctx.moveTo(radius - 9, -8);
+      ctx.lineTo(radius, 3);
+      ctx.lineTo(radius + 9, -8);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#a6d7df';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('SPIN FLOOR', 0, -3);
+    ctx.font = '11px monospace';
+    ctx.fillText('DASH WITH THE FLOW', 0, 15);
+    ctx.restore();
+  }
+
   function drawRoomFloor(ctx, room) {
     const pal = THEMES[room.theme] || THEMES.floor1;
     const cols = room.cols || SC.COLS;
@@ -750,6 +790,8 @@
     } else {
       renderStaticRoom(ctx, room, pal);
     }
+
+    if (room.def.spinBelt) drawSpinBelt(ctx, room.def.spinBelt);
 
     // Dynamic boss center ring pulse
     if (room.kind === 'boss') {
