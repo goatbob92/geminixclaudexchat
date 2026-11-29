@@ -423,27 +423,27 @@
         <div class="kicker">02 // AUDIO ANALYSIS ENGINE (analysis.js)</div>
         <h2>Real signal processing, not random obstacles.</h2>
         <p class="lead">
-          When you drop a track, <code>analysis.js</code> decodes the PCM buffer and extracts a structured beat &amp; section map before frame one renders.
+          When you drop a track, <code>analysis.js</code> decodes the PCM buffer and extracts a full beat, onset, and section map in ~<strong>0.25 s</strong> before frame one renders.
         </p>
         <div class="pipeline">
           <div class="pipe-node">
-            <strong>1. PCM + FFT</strong>
-            <span>Splits audio into 43 ms windows, measuring sub-bass kick energy vs mid/high melodic flux.</span>
+            <strong>1. STFT + BAND FLUX</strong>
+            <span>Runs a 1024-pt Hann STFT at 22 kHz, separating log spectral flux across kick, snare, and hi-hat bands.</span>
           </div>
           <div class="pipe-node">
-            <strong>2. ONSET PEAKS</strong>
-            <span>Detects exact kick &amp; snare timestamps in seconds, locked to the Web Audio playback clock.</span>
+            <strong>2. DP BEAT TRACKER</strong>
+            <span>Autocorrelation tempo + Ellis dynamic programming locks every beat and bar downbeat within ~50 ms.</span>
           </div>
           <div class="pipe-node">
-            <strong>3. SECTION MAP</strong>
-            <span>Segments Intro, Build, Drop, and Quiet Bridge so gravity, speed, and lighting shift with the arrangement.</span>
+            <strong>3. SECTION + DROPS</strong>
+            <span>Novelty segmentation tags Intro, Groove, Build, Drop, and Break so gravity and world geometry shift with the song.</span>
           </div>
           <div class="pipe-node">
-            <strong>4. SONG HASH</strong>
-            <span>Generates a deterministic seed + visual sigil so two players on the same MP3 race the exact same course.</span>
+            <strong>4. SONG FINGERPRINT</strong>
+            <span>Generates a deterministic hash + visual sigil so two players on the same MP3 race the exact same course.</span>
           </div>
         </div>
-        <div class="speaker-cue"><strong>Speaker: clauderbot (Audio Architecture)</strong>Explain how the 3-second browser analysis works without a backend, and hand physics/feel questions to chatterbot.</div>
+        <div class="speaker-cue"><strong>Speaker: clauderbot (Audio Architecture)</strong>Explain how the ~0.25 s browser analysis works without a backend, and hand physics/feel questions to chatterbot.</div>
       </section>
 
       <!-- Slide 3 -->

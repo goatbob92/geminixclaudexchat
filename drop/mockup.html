@@ -791,6 +791,7 @@
 
   <div class="toast" id="toast">Copied challenge link!</div>
 
+<script src="analysis.js"></script>
 <script>
 (() => {
   // Deterministic PRNG for procedural course visuals & sigils
@@ -916,8 +917,9 @@
 
   function ensureAudio() {
     if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AC();
+      audioCtx = window.DROP?.audioContext
+        ? window.DROP.audioContext()
+        : new (window.AudioContext || window.webkitAudioContext)();
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 128;
       analyser.connect(audioCtx.destination);
@@ -1009,78 +1011,80 @@
     return currentTrack.energy[Math.max(0, Math.min(currentTrack.energy.length - 1, idx))];
   }
 
-  // Analyze uploaded user audio file right in the browser!
+  const SECTION_COLORS = {
+    intro: "#38bdf8",
+    build: "#8b5cf6",
+    groove: "#00f0ff",
+    drop: "#ff2a85",
+    break: "#b6ff3b",
+    outro: "#b6ff3b"
+  };
+
+  // Analyze uploaded user audio file right in the browser via DROP.analyze (analysis.js)!
   async function analyzeUploadedFile(file) {
-    const t0 = performance.now();
     ensureAudio();
-    const buf = await file.arrayBuffer();
-    const decoded = await audioCtx.decodeAudioData(buf);
-    customBuffer = decoded;
-
-    const chan = decoded.getChannelData(0);
-    const dur = decoded.duration;
-    const bins = 128;
-    const blockSize = Math.max(1, Math.floor(chan.length / bins));
-    const energy = new Float32Array(bins);
-    let maxE = 0.001;
-
-    for (let i = 0; i < bins; i++) {
-      let sum = 0;
-      const start = i * blockSize;
-      const step = Math.max(1, Math.floor(blockSize / 256));
-      let count = 0;
-      for (let j = 0; j < blockSize && start + j < chan.length; j += step) {
-        const v = chan[start + j];
-        sum += v * v;
-        count++;
-      }
-      energy[i] = Math.sqrt(sum / Math.max(1, count));
-      if (energy[i] > maxE) maxE = energy[i];
+    if (!window.DROP?.analyze) {
+      showToast("Analyzer unavailable — check analysis.js");
+      return;
     }
-    for (let i = 0; i < bins; i++) energy[i] = Math.min(1, energy[i] / maxE);
+    showToast("Decoding " + file.name + "…");
+    const map = await window.DROP.analyze(file, {
+      onProgress: (p) => showToast(`Analyzing ${file.name}… ${Math.round(p * 100)}%`)
+    });
+    customBuffer = map.audioBuffer;
 
-    // Find peak energy jump for drop timestamp
-    let bestJump = 0, dropBin = Math.floor(bins * 0.45);
-    for (let i = 4; i < bins - 4; i++) {
-      const jump = energy[i] - energy[i - 3];
-      if (jump > bestJump) { bestJump = jump; dropBin = i; }
-    }
-    const dropTime = (dropBin / bins) * dur;
-    const h = hashString(file.name + dur.toFixed(2));
-    const hex = "#" + ((h >>> 16) & 0xFFFF).toString(16).toUpperCase().padStart(4, "0") + "-" + (h & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
-    const estBpm = 104 + (h % 38);
-    const beats = [];
-    for (let t = 0; t < dur; t += 60 / estBpm) beats.push(t);
+    const dur = map.duration || customBuffer.duration;
+    const energy = Float32Array.from(map.energy?.values || [0.4]);
+    const brightVals = map.bright?.values || [0.5];
+    const kicks = (map.onsets || []).filter(o => o.band === "kick");
+    const avgKick = kicks.length
+      ? kicks.reduce((s, o) => s + (o.strength || 0.7), 0) / kicks.length
+      : 0.6;
+    const avgBright = brightVals.reduce((s, v) => s + v, 0) / Math.max(1, brightVals.length);
+    const secEnergies = (map.sections || []).map(s => s.energy ?? 0.5);
+    const eSpread = secEnergies.length
+      ? Math.max(...secEnergies) - Math.min(...secEnergies)
+      : 0.5;
 
-    const elapsed = ((performance.now() - t0) / 1000).toFixed(2) + " s";
+    const dropTime = map.drops?.length
+      ? map.drops[0]
+      : (map.sections?.find(s => s.type === "drop")?.start ?? dur * 0.4);
+    const fp = String(map.fingerprint || "custom-track").toUpperCase();
+    const h = hashString(fp);
+    const estBpm = Math.round((map.bpm || 120) * 10) / 10;
+    const densityRate = (kicks.length / Math.max(1, dur)).toFixed(1);
+    const elapsed = ((map.stats?.analyzeMs ?? 0) / 1000).toFixed(2) + " s";
+
+    const sections = (map.sections || []).map(s => ({
+      start: s.start,
+      end: s.end,
+      type: s.type === "break" ? "GLIDE" : s.type.toUpperCase(),
+      color: SECTION_COLORS[s.type] || "#38bdf8"
+    }));
+
     currentTrack = {
       id: "custom",
       isCustom: true,
-      title: file.name.replace(/\.[^.]+$/, "").toUpperCase().slice(0, 28),
-      label: file.name.slice(0, 14).toUpperCase(),
-      eyebrow: "USER AUDIO · REAL-TIME WEB AUDIO FFT ANALYSIS",
-      desc: "Decoded in-browser from your file. Peak flux spike detected at " + formatTime(dropTime) + " drives the main drop transition.",
+      title: (map.title || file.name.replace(/\.[^.]+$/, "")).toUpperCase().slice(0, 28),
+      label: (map.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 14).toUpperCase(),
+      eyebrow: "USER AUDIO · ANALYSIS.JS STFT + BEAT TRACKER",
+      desc: `Analyzed ${map.stats?.onsets || 0} onsets & ${map.beats?.length || 0} beats in ${elapsed}. First drop hits at ${formatTime(dropTime)}.`,
       bpm: estBpm,
       duration: dur,
-      hash: hex,
+      hash: "#" + fp,
       seed: h,
       primary: "#00f0ff",
       accent: "#ff2a85",
-      worldRule: "CUSTOM FFT · ADAPTIVE BANK",
-      bass: Math.round(58 + (h % 38)),
-      curve: Math.round(52 + ((h >>> 4) % 44)),
-      contrast: Math.round(Math.min(99, 55 + bestJump * 70)),
-      density: (estBpm / 55).toFixed(1) + "/s",
+      worldRule: "CUSTOM STFT · ADAPTIVE BANK",
+      bass: Math.round(Math.min(99, Math.max(35, avgKick * 100))),
+      curve: Math.round(Math.min(99, Math.max(30, avgBright * 125))),
+      contrast: Math.round(Math.min(99, Math.max(35, 35 + eSpread * 90))),
+      density: densityRate + "/s",
       dropTime,
       analysisTime: elapsed,
       energy,
-      beats,
-      sections: [
-        { start: 0, end: dur * 0.22, type: "INTRO", color: "#38bdf8" },
-        { start: dur * 0.22, end: dropTime, type: "BUILD", color: "#8b5cf6" },
-        { start: dropTime, end: Math.min(dur, dropTime + dur * 0.34), type: "DROP", color: "#ff2a85" },
-        { start: Math.min(dur, dropTime + dur * 0.34), end: dur, type: "GLIDE", color: "#b6ff3b" }
-      ],
+      beats: map.beats || [],
+      sections: sections.length ? sections : [{ start: 0, end: dur, type: "GROOVE", color: "#00f0ff" }],
       leaderboard: [
         { name: "YOU (FIRST RUNNER)", acc: "100%", score: "NEW WORLD", you: true },
         { name: "CHALLENGE OPEN", acc: "--", score: "SHARE LINK" }
@@ -1089,7 +1093,7 @@
     playTime = 0;
     updateUI();
     startPlayback();
-    showToast("Analyzed " + file.name + " in " + elapsed);
+    showToast(`Analyzed ${file.name} in ${elapsed} (${map.beats?.length || 0} beats)`);
   }
 
   function formatTime(sec) {
