@@ -563,7 +563,7 @@
     },
   });
 
-  // ---------------------------------------------------------------- Telegraph + Boss Bar in world layer
+  // ---------------------------------------------------------------- Attack telegraphs and pickup labels
   SC.onDraw('world', (ctx) => {
     for (const e of SC.entities) {
       if (e.dead) continue;
@@ -580,13 +580,6 @@
         ctx.lineTo(e.x + Math.cos(a) * len, e.y + Math.sin(a) * len);
         ctx.stroke();
         ctx.restore();
-      }
-      if (e.type === 'dryer_boss' || e.type === 'dryerBoss') {
-        const bw = 72, bh = 6;
-        ctx.fillStyle = '#151024';
-        ctx.fillRect(e.x - bw / 2, e.y - e.r - 16, bw, bh);
-        ctx.fillStyle = e.phase === 2 ? '#ff5c7a' : '#ff9c42';
-        ctx.fillRect(e.x - bw / 2 + 1, e.y - e.r - 15, (bw - 2) * clamp(e.hp / e.maxHp, 0, 1), bh - 2);
       }
       if (e.tags.has('pickup') && (e.label || e.cost)) {
         ctx.save();
