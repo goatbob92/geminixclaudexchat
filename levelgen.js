@@ -173,6 +173,7 @@
     return {
       id: `f${floor}-${node.x},${node.y}`,
       kind: 'normal',
+      layout,
       theme: `floor${floor}`,
       tiles,
       spawns,
