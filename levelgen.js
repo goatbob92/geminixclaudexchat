@@ -230,6 +230,14 @@
     node.savedSpawns = snapshotPickups();
   });
 
+  // Rooms with no enemies (shop, treasure, floor-2 start) never fire roomClear, so mark them here.
+  // Otherwise re-entering restocks the shop/treasure and you can farm upgrades forever.
+  SC.on('roomEnter', ({ hostile }) => {
+    const run = SC.run;
+    const node = run && run.map && run.map[run.currentKey];
+    if (node && !hostile) node.cleared = true;
+  });
+
   SC.on('roomClear', () => {
     const run = SC.run;
     if (!run || !run.map || !run.currentKey) return;
