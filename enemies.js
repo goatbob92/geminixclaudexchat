@@ -360,6 +360,12 @@
         if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
           e.phase = 2;
           SC.shake(0.45);
+          SC.hitstop(0.12);
+          // Clean, readable transition: cancel the current pattern and give the player a beat.
+          for (const b of SC.query('bullet')) if (b.team === 'enemy') SC.remove(b);
+          e.vx = 0; e.vy = 0;
+          e.state = 'windup'; e.stateTime = -0.55; // longer-than-usual tell before the first enraged move
+          e.patternIdx = 0;                          // phase 2 opens with the (now double) spiral
           SC.emit('bossPhase', { boss: e, phase: 2 });
         }
 
@@ -423,7 +429,10 @@
             setState(e, 'chase');
           }
         } else if (e.state === 'attack') {
-          if (e.hitWall) {
+          e.ringCd = (e.ringCd || 0) - dt;
+          // ringCd: grinding along a wall/pillar mustn't re-fire the ring every frame
+          if (e.hitWall && e.ringCd <= 0) {
+            e.ringCd = 0.22;
             SC.shake(0.32);
             const ring = enraged ? 8 : 5;
             for (let i = 0; i < ring; i++) {
@@ -468,6 +477,17 @@
   SC.defineEnemy('dryer_boss', makeDryerBoss);
 
   // What the demo room / levelgen can pull from.
+  // Floor scaling (Claude, round 2): floor 2+ regulars get +40% hp (rounded up) and +8% speed,
+  // so floor 2 isn't a rerun of floor 1. The boss already scales its own hp.
+  SC.on('enemySpawn', ({ entity: e }) => {
+    const floor = SC.run ? SC.run.floor : 1;
+    if (floor < 2 || /boss/i.test(e.type)) return;
+    const k = floor - 1;
+    e.hp = Math.ceil(e.hp * (1 + 0.4 * k));
+    if (e.maxHp) e.maxHp = Math.ceil(e.maxHp * (1 + 0.4 * k));
+    e.speed *= 1 + 0.08 * k;
+  });
+
   SC.enemyPool = ['lint_golem', 'lint_golem', 'lint_golem', 'dryer_sheet', 'dryer_sheet', 'detergent_pod', 'escalator'];
 
   // ---------------------------------------------------------------- Upgrades & Floor Portal Pickups
