@@ -76,6 +76,7 @@ for (let s = 1; s <= seeds && errors < 5; s++) {
     touch(portal);
   }
   const ok = SC.state === 'win';
+  if (ok) tick(240); // let art.js win scene (drop, bounce, confetti) run ~4s so draw errors surface
   if (!ok) fail(`seed ${s}: ended in state '${SC.state}' on floor ${SC.run.floor}`);
   console.log(`seed ${s}: ${ok ? 'win' : SC.state}  rooms ${SC.run.roomsVisited}  kills ${SC.run.kills}  hp ${SC.player.hp}/${SC.player.maxHp}  stats ${JSON.stringify(SC.player.stats)}`);
 }
