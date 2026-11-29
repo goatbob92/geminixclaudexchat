@@ -344,26 +344,121 @@
   // ---------------------------------------------------------------- Room & Tile Art
   const THEMES = {
     floor1: {
-      floorA: '#241e38', floorB: '#292240', grout: '#1b162c',
-      wall: '#55447f', wallTop: '#7b68b3', wallHi: '#9b87d4',
-      cabinet: '#47396b', shadow: '#120d2166',
+      floorA: '#13101f', floorB: '#161224', grout: '#0d0b16',
+      wall: '#2f2747', wallFace: '#241d38', wallTop: '#453a66', wallHi: '#64568f',
+      cabinet: '#2a2342', cabTop: '#3e345e', cabHi: '#5b4e82',
+      shadow: 'rgba(6, 4, 12, 0.55)', accent: '#73e5cf', glow: 'rgba(115, 229, 207, 0.08)',
     },
     floor2: {
-      floorA: '#2b1d33', floorB: '#31213a', grout: '#1e1326',
-      wall: '#6d3e66', wallTop: '#965c89', wallHi: '#ba7aa9',
-      cabinet: '#573054', shadow: '#120a1877',
+      floorA: '#18101c', floorB: '#1c1321', grout: '#100a14',
+      wall: '#41233e', wallFace: '#31192f', wallTop: '#5e3558', wallHi: '#854e7c',
+      cabinet: '#381e36', cabTop: '#542f50', cabHi: '#784673',
+      shadow: 'rgba(8, 3, 10, 0.6)', accent: '#ff7a99', glow: 'rgba(255, 122, 153, 0.08)',
     },
   };
 
-  function drawRoomFloor(ctx, room) {
-    const pal = THEMES[room.theme] || THEMES.floor1;
+  function radialGlow(ctx, x, y, r0, r1, stops) {
+    const g = ctx.createRadialGradient && ctx.createRadialGradient(x, y, r0, x, y, r1);
+    if (g && typeof g.addColorStop === 'function') {
+      for (const [pos, col] of stops) g.addColorStop(pos, col);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (stops.length) {
+      ctx.fillStyle = stops[0][1];
+      ctx.beginPath();
+      ctx.arc(x, y, r1 * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawOctPad(ctx, cx, cy, r, fill, rim, glowCol) {
+    if (glowCol) radialGlow(ctx, cx, cy, 4, r * 1.85, [[0, glowCol], [1, 'rgba(0,0,0,0)']]);
+    const k = r * 0.42;
+    ctx.beginPath();
+    ctx.moveTo(cx - k, cy - r); ctx.lineTo(cx + k, cy - r);
+    ctx.lineTo(cx + r, cy - k); ctx.lineTo(cx + r, cy + k);
+    ctx.lineTo(cx + k, cy + r); ctx.lineTo(cx - k, cy + r);
+    ctx.lineTo(cx - r, cy + k); ctx.lineTo(cx - r, cy - k);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function drawWasherBank(ctx, x, y, w, h, pal, seed, tx, ty) {
+    // Drop shadow onto floor
+    ctx.fillStyle = pal.shadow;
+    ctx.fillRect(x - 2, y + h, w + 4, 9);
+
+    // Unified cabinet chassis
+    ctx.fillStyle = pal.cabinet;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = pal.cabTop;
+    ctx.fillRect(x, y, w, 14);
+    ctx.fillStyle = pal.cabHi;
+    ctx.fillRect(x + 2, y + 1, w - 4, 2);
+
+    // Control console strip + LEDs
+    ctx.fillStyle = '#141022';
+    ctx.fillRect(x + 4, y + 13, w - 8, 7);
+    const leds = ['#73e5cf', '#ffd166', '#ff5c7a'];
+    for (let i = 0; i < 3; i++) {
+      const lit = tileHash(tx + i, ty, seed + 17) > 0.35;
+      ctx.fillStyle = lit ? leds[i] : '#322b4a';
+      ctx.fillRect(x + 8 + i * 7, y + 15, 4, 3);
+    }
+    // Soap hopper slot
+    ctx.fillStyle = '#2e2747';
+    ctx.fillRect(x + w - 18, y + 14, 11, 5);
+
+    // Twin front-loading portholes across the 64px bank
+    const drums = [x + w * 0.28, x + w * 0.72];
+    const dy = y + h * 0.64;
+    for (let i = 0; i < drums.length; i++) {
+      const dx = drums[i];
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6e6496';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#182436';
+      ctx.beginPath();
+      ctx.arc(dx, dy, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glass reflection & hint of soapy suds inside drum
+      ctx.fillStyle = i === 0 ? 'rgba(115, 229, 207, 0.22)' : 'rgba(159, 240, 255, 0.18)';
+      ctx.beginPath();
+      ctx.arc(dx, dy + 2, 7, 0.15, Math.PI - 0.15);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(dx - 3, dy - 3.5, 3, 1.4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+
+  let roomCache = null;
+
+  function renderStaticRoom(ctx, room, pal) {
     const cols = room.cols || SC.COLS;
     const rows = room.rows || SC.ROWS;
     const tiles = room.tiles;
     const seed = idSeed(room.id);
     const at = (tx, ty) => (tx < 0 || ty < 0 || tx >= cols || ty >= rows ? T.WALL : tiles[ty * cols + tx]);
 
-    // Base tiles: floor, pit, open door, closed door
+    // 1. Calm dark linoleum floor + pits
     for (let ty = 0; ty < rows; ty++) {
       for (let tx = 0; tx < cols; tx++) {
         const t = tiles[ty * cols + tx];
@@ -371,137 +466,347 @@
         const y = ty * TILE;
 
         if (t === T.PIT) {
-          ctx.fillStyle = '#07050c';
+          ctx.fillStyle = '#05040a';
           ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = '#130e20';
-          for (let gx = 4; gx < TILE; gx += 8) ctx.fillRect(x + gx, y + 3, 2, TILE - 6);
+          // Deep recessed drop-wall on north edge of pit
           if (at(tx, ty - 1) !== T.PIT) {
-            ctx.fillStyle = '#1e1633';
-            ctx.fillRect(x, y, TILE, 5);
+            ctx.fillStyle = '#1b142d';
+            ctx.fillRect(x, y, TILE, 6);
+            ctx.fillStyle = '#2e2447';
+            ctx.fillRect(x, y, TILE, 2);
           }
           if (at(tx - 1, ty) !== T.PIT) {
-            ctx.fillStyle = '#181129';
+            ctx.fillStyle = '#140f24';
             ctx.fillRect(x, y, 3, TILE);
           }
           if (at(tx + 1, ty) !== T.PIT) {
-            ctx.fillStyle = '#181129';
+            ctx.fillStyle = '#140f24';
             ctx.fillRect(x + TILE - 3, y, 3, TILE);
           }
+          // Recessed metal chute grates
+          ctx.fillStyle = '#130e20';
+          for (let gx = 5; gx < TILE - 3; gx += 7) ctx.fillRect(x + gx, y + 5, 2, TILE - 8);
+          ctx.fillStyle = '#221a36';
+          for (let gx = 5; gx < TILE - 3; gx += 7) ctx.fillRect(x + gx, y + 5, 1, TILE - 8);
           continue;
         }
 
         if (t === T.OPEN || t === T.DOOR) {
-          ctx.fillStyle = '#100c1b';
+          ctx.fillStyle = '#0b0814';
           ctx.fillRect(x, y, TILE, TILE);
-          if (t === T.DOOR) {
-            ctx.fillStyle = '#332445';
-            ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
-            ctx.fillStyle = '#d4a72c';
-            ctx.fillRect(x + 3, y + 5, TILE - 6, 4);
-            ctx.fillRect(x + 3, y + 14, TILE - 6, 4);
-            ctx.fillRect(x + 3, y + 23, TILE - 6, 4);
-            ctx.fillStyle = '#ff5c7a';
-            ctx.fillRect(x + TILE / 2 - 2, y + TILE / 2 - 2, 4, 4);
-          } else {
-            const pulse = 0.45 + 0.3 * Math.sin(SC.time * 5);
-            ctx.fillStyle = `rgba(115, 229, 207, ${pulse.toFixed(2)})`;
-            const cx = x + TILE / 2;
-            const cy = y + TILE / 2;
-            ctx.beginPath();
-            if (tx === 0) {
-              ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 4, cy - 6); ctx.lineTo(cx + 4, cy + 6);
-            } else if (tx === cols - 1) {
-              ctx.moveTo(cx + 5, cy); ctx.lineTo(cx - 4, cy - 6); ctx.lineTo(cx - 4, cy + 6);
-            } else if (ty === 0) {
-              ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 6, cy + 4); ctx.lineTo(cx + 6, cy + 4);
-            } else {
-              ctx.moveTo(cx, cy + 5); ctx.lineTo(cx - 6, cy - 4); ctx.lineTo(cx + 6, cy - 4);
-            }
-            ctx.closePath();
-            ctx.fill();
-          }
           continue;
         }
 
-        // Floor tile
         ctx.fillStyle = (tx + ty) & 1 ? pal.floorA : pal.floorB;
         ctx.fillRect(x, y, TILE, TILE);
         ctx.fillStyle = pal.grout;
         ctx.fillRect(x, y, TILE, 1);
         ctx.fillRect(x, y, 1, TILE);
 
+        // Subtle 2x2 slab accent + rare seeded floor drains / damp spots
+        if ((tx & 1) === 0 && (ty & 1) === 0) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+          ctx.fillRect(x + 1, y + 1, TILE * 2 - 2, 1);
+        }
+
+        const interiorFloor = tx > 2 && tx < cols - 3 && ty > 2 && ty < rows - 3;
         const h = tileHash(tx, ty, seed);
-        if (h < 0.08) {
-          ctx.fillStyle = '#ffffff0c';
-          ctx.fillRect(x + 7, y + 9, 5, 3);
-        } else if (h > 0.93) {
-          ctx.fillStyle = '#00000018';
-          ctx.fillRect(x + 16, y + 18, 6, 4);
+        if (interiorFloor && room.kind !== 'shop' && room.kind !== 'boss' && h > 0.972) {
+          // Recessed floor drain
+          ctx.fillStyle = '#0b0814';
+          ctx.fillRect(x + 9, y + 9, 14, 14);
+          ctx.strokeStyle = '#2b2442';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 9.5, y + 9.5, 13, 13);
+          ctx.fillStyle = '#26203b';
+          ctx.fillRect(x + 12, y + 11, 2, 10);
+          ctx.fillRect(x + 15, y + 11, 2, 10);
+          ctx.fillRect(x + 18, y + 11, 2, 10);
+        } else if (interiorFloor && h < 0.028) {
+          // Faint soap sheen
+          oval(ctx, 'rgba(115, 229, 207, 0.035)', x + 16, y + 16, 11, 7);
         }
       }
     }
 
-    // Room-kind floor markings
+    // 2. Room lighting & environment landmarks
+    radialGlow(ctx, SC.W / 2, SC.H / 2, 40, 440, [
+      [0, 'rgba(125, 115, 195, 0.08)'],
+      [0.6, 'rgba(60, 48, 105, 0.03)'],
+      [1, 'rgba(0, 0, 0, 0.28)'],
+    ]);
+
     if (room.kind === 'shop') {
-      ctx.fillStyle = '#ffd16614';
-      ctx.fillRect(9 * TILE, 5 * TILE, 12 * TILE, 7 * TILE);
-      ctx.strokeStyle = '#ffd16638';
+      // Warm pendant light + woven laundromat runner rug
+      const rx = 9 * TILE, ry = 5 * TILE + 6, rw = 12 * TILE, rh = 7 * TILE - 12;
+      radialGlow(ctx, SC.W / 2, 8.5 * TILE, 20, 250, [
+        [0, 'rgba(255, 209, 102, 0.14)'],
+        [1, 'rgba(255, 209, 102, 0)'],
+      ]);
+
+      // Fringe edges
+      ctx.fillStyle = '#d6c9a866';
+      for (let fy = ry + 4; fy < ry + rh - 4; fy += 6) {
+        ctx.fillRect(rx - 5, fy, 5, 2);
+        ctx.fillRect(rx + rw, fy, 5, 2);
+      }
+
+      // Rug body & stitched trim
+      ctx.fillStyle = '#26172d';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = '#ffd16666';
       ctx.lineWidth = 2;
-      ctx.strokeRect(9 * TILE + 2, 5 * TILE + 2, 12 * TILE - 4, 7 * TILE - 4);
+      ctx.strokeRect(rx + 6, ry + 6, rw - 12, rh - 12);
+      ctx.strokeStyle = '#ff7a9933';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx + 11, ry + 11, rw - 22, rh - 22);
+
+      // Three illuminated display pedestals matching levelgen shop spawns
+      const pads = [
+        SC.tileCenter(11, 7),
+        SC.tileCenter(19, 7),
+        SC.tileCenter(15, 10),
+      ];
+      for (const p of pads) {
+        drawOctPad(ctx, p.x, p.y + 4, 23, '#171124', '#d4a72c', 'rgba(255, 209, 102, 0.16)');
+      }
     } else if (room.kind === 'treasure') {
-      ctx.fillStyle = '#73e5cf16';
-      ctx.fillRect(13 * TILE, 6 * TILE, 4 * TILE, 5 * TILE);
-      ctx.strokeStyle = '#73e5cf40';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(13 * TILE + 2, 6 * TILE + 2, 4 * TILE - 4, 5 * TILE - 4);
+      const c = SC.tileCenter(15, 8);
+      drawOctPad(ctx, c.x, c.y, 44, '#131d29', '#73e5cf88', 'rgba(115, 229, 207, 0.18)');
+      drawOctPad(ctx, c.x, c.y, 26, '#182838', '#ffd16699', null);
     } else if (room.kind === 'boss') {
-      ctx.strokeStyle = room.theme === 'floor2' ? '#ff5c7a26' : '#ff9c4224';
-      ctx.lineWidth = 4;
+      const cx = SC.W / 2;
+      const cy = SC.H / 2 + 12;
+      const hot = room.theme === 'floor2' ? '#ff5c7a' : '#ff9c42';
+      const hotGlow = room.theme === 'floor2' ? 'rgba(255, 92, 122, 0.16)' : 'rgba(255, 156, 66, 0.14)';
+      radialGlow(ctx, cx, cy, 18, 170, [[0, hotGlow], [1, 'rgba(0,0,0,0)']]);
+
+      // Recessed industrial dryer-drum turntable
+      ctx.fillStyle = '#0e0b18';
       ctx.beginPath();
-      ctx.arc(SC.W / 2, SC.H / 2, 86, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#382f54';
+      ctx.lineWidth = 4;
       ctx.stroke();
+
+      // Radial drum vanes
+      ctx.save();
+      ctx.strokeStyle = '#231c38';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
+        ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Inner rings + caution arcs
+      ctx.strokeStyle = hot + '44';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(SC.W / 2, SC.H / 2, 54, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Wall shadows and 2.5D wall tops
+    // 3. Soft wall ambient occlusion onto adjacent floor tiles
     for (let ty = 0; ty < rows; ty++) {
       for (let tx = 0; tx < cols; tx++) {
         if (tiles[ty * cols + tx] !== T.WALL) continue;
+        const x = tx * TILE, y = ty * TILE;
+        if (ty < rows - 1 && tiles[(ty + 1) * cols + tx] !== T.WALL) {
+          ctx.fillStyle = pal.shadow;
+          ctx.fillRect(x, y + TILE, TILE, 8);
+          ctx.fillStyle = 'rgba(6, 4, 12, 0.22)';
+          ctx.fillRect(x, y + TILE + 8, TILE, 5);
+        }
+        if (tx < cols - 1 && tiles[ty * cols + tx + 1] !== T.WALL) {
+          ctx.fillStyle = 'rgba(6, 4, 12, 0.25)';
+          ctx.fillRect(x + TILE, y, 4, TILE);
+        }
+      }
+    }
+
+    // 4. Unified washer banks (2x2 interior clusters) + walls
+    const handled = new Set();
+    for (let ty = 0; ty < rows; ty++) {
+      for (let tx = 0; tx < cols; tx++) {
+        if (tiles[ty * cols + tx] !== T.WALL) continue;
+        const k = ty * cols + tx;
+        if (handled.has(k)) continue;
         const x = tx * TILE;
         const y = ty * TILE;
-        const belowIsFloor = ty < rows - 1 && tiles[(ty + 1) * cols + tx] !== T.WALL;
         const interior = tx > 0 && tx < cols - 1 && ty > 0 && ty < rows - 1;
 
-        if (belowIsFloor) {
-          ctx.fillStyle = pal.shadow;
-          ctx.fillRect(x, y + TILE, TILE, 7);
+        if (
+          interior &&
+          at(tx + 1, ty) === T.WALL &&
+          at(tx, ty + 1) === T.WALL &&
+          at(tx + 1, ty + 1) === T.WALL &&
+          at(tx - 1, ty) !== T.WALL &&
+          at(tx, ty - 1) !== T.WALL
+        ) {
+          handled.add(k);
+          handled.add(ty * cols + tx + 1);
+          handled.add((ty + 1) * cols + tx);
+          handled.add((ty + 1) * cols + tx + 1);
+          drawWasherBank(ctx, x, y, TILE * 2, TILE * 2, pal, seed, tx, ty);
+          continue;
         }
 
-        ctx.fillStyle = interior ? pal.cabinet : pal.wall;
+        const wallLeft = tx > 0 && tiles[ty * cols + tx - 1] === T.WALL;
+        const wallRight = tx < cols - 1 && tiles[ty * cols + tx + 1] === T.WALL;
+        const wallUp = ty > 0 && tiles[(ty - 1) * cols + tx] === T.WALL;
+        const wallDown = ty < rows - 1 && tiles[(ty + 1) * cols + tx] === T.WALL;
+        const belowIsFloor = ty < rows - 1 && tiles[(ty + 1) * cols + tx] !== T.WALL;
+
+        // Continuous wall fill without per-tile box gridlines
+        ctx.fillStyle = interior ? pal.cabinet : (belowIsFloor ? pal.wallFace : pal.wall);
         ctx.fillRect(x, y, TILE, TILE);
-        ctx.fillStyle = pal.wallTop;
-        ctx.fillRect(x, y, TILE, 10);
-        ctx.fillStyle = pal.wallHi;
-        ctx.fillRect(x + 1, y + 1, TILE - 2, 2);
 
-        if (interior && belowIsFloor) {
-          // Washer/dryer cabinet porthole detail on south face of interior pillars
+        if (!wallUp) {
+          ctx.fillStyle = interior ? pal.cabTop : pal.wallTop;
+          ctx.fillRect(x, y, TILE, 10);
+          ctx.fillStyle = interior ? pal.cabHi : pal.wallHi;
+          ctx.fillRect(x, y, TILE, 2);
+        }
+        if (!wallDown) {
           ctx.fillStyle = ink;
-          ctx.beginPath();
-          ctx.arc(x + TILE / 2, y + 21, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#73e5cf44';
-          ctx.beginPath();
-          ctx.arc(x + TILE / 2, y + 21, 3.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillRect(x, y + TILE - 1, TILE, 1);
+        }
+        if (!wallLeft) {
+          ctx.fillStyle = ink;
+          ctx.fillRect(x, y, 1, TILE);
+        }
+        if (!wallRight) {
+          ctx.fillStyle = ink;
+          ctx.fillRect(x + TILE - 1, y, 1, TILE);
         }
 
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+        // Break up perimeter walls with subtle panel seams, vents, and pipes
+        if (!interior && belowIsFloor) {
+          if (tx % 3 === 0 && wallLeft) {
+            ctx.fillStyle = 'rgba(10, 7, 18, 0.35)';
+            ctx.fillRect(x, y + 10, 1, TILE - 11);
+          }
+          const h = tileHash(tx, ty, seed + 31);
+          const nearDoor = at(tx - 1, ty) === T.DOOR || at(tx - 1, ty) === T.OPEN ||
+            at(tx + 1, ty) === T.DOOR || at(tx + 1, ty) === T.OPEN;
+          if (nearDoor) {
+            ctx.fillStyle = '#d4a72c55';
+            ctx.fillRect(x + 4, y + 14, TILE - 8, 3);
+            ctx.fillRect(x + 4, y + 21, TILE - 8, 3);
+          } else if (h < 0.14) {
+            // Wall air vent
+            ctx.fillStyle = '#140f22';
+            ctx.fillRect(x + 6, y + 14, TILE - 12, 12);
+            ctx.fillStyle = '#473c6b';
+            ctx.fillRect(x + 8, y + 16, TILE - 16, 2);
+            ctx.fillRect(x + 8, y + 20, TILE - 16, 2);
+          } else if (h > 0.86) {
+            // Horizontal laundry pipe
+            ctx.fillStyle = '#534778';
+            ctx.fillRect(x, y + 17, TILE, 4);
+            ctx.fillStyle = '#7b6da8';
+            ctx.fillRect(x, y + 17, TILE, 1);
+            ctx.fillStyle = '#140f22';
+            ctx.fillRect(x + 14, y + 15, 4, 8);
+          }
+        } else if (interior && belowIsFloor) {
+          // Folding counter / single block cabinet detail
+          ctx.fillStyle = '#141022';
+          ctx.fillRect(x + 5, y + 14, TILE - 10, 12);
+          ctx.fillStyle = pal.accent + '33';
+          ctx.fillRect(x + 7, y + 16, TILE - 14, 3);
+        }
+      }
+    }
+  }
+
+  function drawRoomFloor(ctx, room) {
+    const pal = THEMES[room.theme] || THEMES.floor1;
+    const cols = room.cols || SC.COLS;
+    const rows = room.rows || SC.ROWS;
+    const tiles = room.tiles;
+    const canCache = typeof HTMLCanvasElement === 'function' && typeof document !== 'undefined';
+
+    if (canCache) {
+      const key = `${room.id}|${room.theme}|${cols}x${rows}`;
+      if (!roomCache || roomCache.key !== key || roomCache.room !== room) {
+        const off = roomCache ? roomCache.canvas : document.createElement('canvas');
+        off.width = SC.W;
+        off.height = SC.H;
+        const octx = off.getContext('2d');
+        octx.clearRect(0, 0, SC.W, SC.H);
+        renderStaticRoom(octx, room, pal);
+        roomCache = { key, room, canvas: off };
+      }
+      ctx.drawImage(roomCache.canvas, 0, 0);
+    } else {
+      renderStaticRoom(ctx, room, pal);
+    }
+
+    // Dynamic boss center ring pulse
+    if (room.kind === 'boss') {
+      const cx = SC.W / 2;
+      const cy = SC.H / 2 + 12;
+      const pulse = 0.14 + Math.sin(SC.time * 3.5) * 0.06;
+      ctx.save();
+      ctx.strokeStyle = room.theme === 'floor2'
+        ? `rgba(255, 92, 122, ${pulse.toFixed(3)})`
+        : `rgba(255, 156, 66, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Dynamic doors (open threshold spill + locked shuttered gates)
+    for (let ty = 0; ty < rows; ty++) {
+      for (let tx = 0; tx < cols; tx++) {
+        const t = tiles[ty * cols + tx];
+        if (t !== T.OPEN && t !== T.DOOR) continue;
+        const x = tx * TILE;
+        const y = ty * TILE;
+
+        if (t === T.DOOR) {
+          ctx.fillStyle = '#291c3a';
+          ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+          ctx.fillStyle = '#d4a72c';
+          ctx.fillRect(x + 3, y + 5, TILE - 6, 4);
+          ctx.fillRect(x + 3, y + 14, TILE - 6, 4);
+          ctx.fillRect(x + 3, y + 23, TILE - 6, 4);
+          ctx.fillStyle = '#ff5c7a';
+          ctx.fillRect(x + TILE / 2 - 2, y + TILE / 2 - 2, 4, 4);
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+        } else {
+          const pulse = 0.45 + 0.3 * Math.sin(SC.time * 5);
+          ctx.fillStyle = `rgba(115, 229, 207, ${(pulse * 0.22).toFixed(2)})`;
+          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          ctx.fillStyle = `rgba(115, 229, 207, ${pulse.toFixed(2)})`;
+          const cx = x + TILE / 2;
+          const cy = y + TILE / 2;
+          ctx.beginPath();
+          if (tx === 0) {
+            ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 4, cy - 6); ctx.lineTo(cx + 4, cy + 6);
+          } else if (tx === cols - 1) {
+            ctx.moveTo(cx + 5, cy); ctx.lineTo(cx - 4, cy - 6); ctx.lineTo(cx - 4, cy + 6);
+          } else if (ty === 0) {
+            ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 6, cy + 4); ctx.lineTo(cx + 6, cy + 4);
+          } else {
+            ctx.moveTo(cx, cy + 5); ctx.lineTo(cx - 6, cy - 4); ctx.lineTo(cx + 6, cy - 4);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
       }
     }
   }
@@ -547,7 +852,7 @@
     dryerBoss: '#ff9c42',
   };
 
-  SC.on('runStart', () => { particles.length = 0; });
+  SC.on('runStart', () => { particles.length = 0; roomCache = null; });
   SC.on('roomEnter', () => { particles.length = 0; });
 
   SC.on('shoot', ({ angle, x, y }) => {
