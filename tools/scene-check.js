@@ -1,6 +1,6 @@
 // `node tools/scene-check.js` — runs each scene.js jump headless and reports where it landed.
 const { execFileSync } = require('child_process'), p = require('path');
-for (const sc of ['play', 'fight', 'boss', 'shop', 'win', 'dead']) {
+for (const sc of ['play', 'fight', 'spin', 'boss', 'shop', 'win', 'dead']) {
   const code = `global.SC_SCENE=${JSON.stringify(sc)};global.setTimeout=(f)=>f();
 const fs=require('fs'),p=require('path');const L={};
 const ctx=new Proxy({},{get:(t,k)=>(k in t?t[k]:()=>({width:0})),set:(t,k,v)=>((t[k]=v),true)});

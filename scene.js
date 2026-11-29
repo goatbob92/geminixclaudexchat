@@ -39,6 +39,7 @@
     const NEW = ['laundromat', 'folding', 'drain', 'corner', 'baskets'];
     const normal = (n) => n.kind !== 'boss' && n.kind !== 'shop' && n.kind !== 'treasure' && n.kind !== 'start';
     if (scene === 'fight') walkTo((n) => normal(n) && n.def && (want ? n.def.layout === want : NEW.includes(n.def.layout))) || walkTo(normal);
+    if (scene === 'spin') walkTo((n) => n.def && n.def.layout === 'spin');
     if (scene === 'boss') walkTo((n) => n.kind === 'boss');
     if (scene === 'shop') walkTo((n) => n.kind === 'shop');
     if (scene === 'win') { SC.query('enemy').forEach((e) => SC.kill(e)); SC.win(); }
