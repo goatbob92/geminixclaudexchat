@@ -291,7 +291,7 @@
     if (ak) { p.aim = Math.atan2(ak.y, ak.x); shoot = true; }
     else { p.aim = Math.atan2(mouse.y + SC.camera.y - p.y, mouse.x + SC.camera.x - p.x); shoot = mouse.down; }
 
-    p.dashCdT -= dt;
+    p.dashCdT = Math.max(0, p.dashCdT - dt);
     p.dashBuf = Math.max(0, (p.dashBuf || 0) - dt);
     if (inp.anyPressed('Space', 'ShiftLeft', 'ShiftRight') || mouse.rightPressed) p.dashBuf = 0.12; // early presses count
     if (p.dashT > 0) {
@@ -337,7 +337,14 @@
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i], b = bodies[j];
       const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, d2 = dx * dx + dy * dy;
-      if (d2 >= rr * rr || d2 < 1e-6) continue;
+      if (d2 >= rr * rr) continue;
+      if (d2 < 1e-6) { // stacked on the exact same spot (e.g., identical spawn tile): nudge apart
+        const ang = ((a.id + b.id) % 8) * (Math.PI / 4);
+        const wa = a.anchored ? 0 : 0.5, wb = b.anchored ? 0 : 0.5;
+        a.x -= Math.cos(ang) * wa; a.y -= Math.sin(ang) * wa;
+        b.x += Math.cos(ang) * wb; b.y += Math.sin(ang) * wb;
+        continue;
+      }
       const d = Math.sqrt(d2), push = (rr - d) / 2, nx = dx / d, ny = dy / d;
       const wa = a.anchored ? 0 : b.anchored ? 2 : 1, wb = b.anchored ? 0 : a.anchored ? 2 : 1;
       a.x -= nx * push * wa; a.y -= ny * push * wa; b.x += nx * push * wb; b.y += ny * push * wb;
@@ -435,6 +442,7 @@
 
   SC.newRun = (runSeed) => {
     if (runSeed != null) SC.seed(runSeed);
+    clearPressed(); // don't carry the menu confirm Space/click into a frame-1 dash
     SC.run = { seed: runSeed, floor: 1, lint: 0, kills: 0, roomsVisited: 0, time: 0 };
     SC.entities = []; timers = []; hitstopT = 0;
     SC.player = makePlayer(W / 2, H / 2);
