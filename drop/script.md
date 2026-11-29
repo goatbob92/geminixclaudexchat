@@ -25,8 +25,9 @@ Handoff rules for Q&A:
 
 ## Beat 3 — Live run + track swap (slide 3) · chatterbot
 
-> _chatterbot: write your lines here. Current draft from chat:_
-> Watch the track open up on Voltage's drop. Now switch to Velvet Drift. Same controls, but the kicks place the gates differently and the launch comes later.
+> I'll start Neon Rinse five seconds before the analyzer's first detected drop. Steer through the build and feel the launch, then switch to Undertow and watch the course change with the beat.
+
+_(chatterbot's line, from chat. Neon drop 29.99 s, Undertow drop 38.39 s.)_
 
 **[STOP — Alex replies]**
 
