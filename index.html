@@ -3,23 +3,252 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SPIN CYCLE</title>
+  <title>SPIN CYCLE — Laundromat Roguelite</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171028'/%3E%3Cpath d='M10 6h9v11l5 3a3 3 0 0 1-1.5 5.6H12a4 4 0 0 1-4-4V8a2 2 0 0 1 2-2z' fill='%23faf1d7'/%3E%3Crect x='10' y='6' width='9' height='3.5' rx='1' fill='%2373e5cf'/%3E%3Ccircle cx='22.5' cy='21.5' r='2.3' fill='%23ff5c7a'/%3E%3C/svg%3E">
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; }
+    :root {
+      --bg: #08060e;
+      --surface: #151024;
+      --cream: #faf1d7;
+      --mint: #73e5cf;
+      --coral: #ff5c7a;
+      --gold: #ffd166;
+      --muted: #bdb2d7;
+      --border: rgba(189, 178, 215, 0.2);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--cream);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
     /* Letterbox area: dark laundromat tile with a faint mint/coral glow, so the bars aren't dead black. */
     body {
-      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       background:
-        radial-gradient(ellipse at 20% 10%, #73e5cf14, transparent 55%),
-        radial-gradient(ellipse at 80% 90%, #ff5c7a14, transparent 55%),
+        radial-gradient(65% 55% at 18% 20%, rgba(115, 229, 207, 0.11), transparent 65%),
+        radial-gradient(60% 50% at 84% 80%, rgba(255, 92, 122, 0.11), transparent 65%),
+        radial-gradient(45% 45% at 50% 50%, rgba(58, 45, 90, 0.28), transparent 75%),
+        repeating-linear-gradient(0deg, rgba(189, 178, 215, 0.028) 0 1px, transparent 1px 32px),
+        repeating-linear-gradient(90deg, rgba(189, 178, 215, 0.028) 0 1px, transparent 1px 32px),
         repeating-conic-gradient(#0d0a17 0 25%, #0a0812 0 50%) 0 0 / 40px 40px;
-      background-color: #08060e;
+      background-color: var(--bg);
     }
-    canvas { display: block; cursor: crosshair; box-shadow: 0 0 0 1px #2e2343, 0 20px 60px #000c; }
+
+    body::before {
+      content: "";
+      position: fixed;
+      width: 120vmax;
+      height: 120vmax;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg 55deg,
+        rgba(115, 229, 207, 0.06) 85deg,
+        transparent 125deg 220deg,
+        rgba(255, 92, 122, 0.055) 255deg,
+        transparent 300deg 360deg
+      );
+      filter: blur(42px);
+      animation: drumAura 26s linear infinite;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    @keyframes drumAura {
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    @keyframes spinIcon {
+      to { transform: rotate(360deg); }
+    }
+
+    canvas {
+      position: relative;
+      z-index: 2;
+      display: block;
+      cursor: crosshair;
+      border-radius: 8px;
+      box-shadow:
+        0 0 0 1px rgba(189, 178, 215, 0.28),
+        0 0 26px rgba(115, 229, 207, 0.14),
+        0 0 68px rgba(255, 92, 122, 0.09),
+        0 24px 60px rgba(0, 0, 0, 0.82);
+    }
+
+    .chrome {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(21, 16, 36, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+      letter-spacing: 0.08em;
+      font-size: 11px;
+      color: var(--muted);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .marquee {
+      top: 7px;
+    }
+
+    .wash-tag {
+      bottom: 7px;
+    }
+
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 92, 122, 0.18);
+      border: 1px solid rgba(255, 92, 122, 0.45);
+      color: var(--coral);
+      font-weight: 700;
+      font-size: 10px;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 8px var(--mint);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    .drum-icon {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      animation: spinIcon 3.8s linear infinite;
+    }
+
+    .sep {
+      opacity: 0.38;
+    }
+
+    .hi {
+      color: var(--cream);
+      font-weight: 700;
+    }
+
+    .gold {
+      color: var(--gold);
+    }
+
+    .mobile-card {
+      display: none;
+    }
+
+    /* Portrait / mobile framing fills the tall letterbox bands around the 16:9 cabinet */
+    @media (max-aspect-ratio: 1/1) {
+      .chrome {
+        max-width: calc(100vw - 20px);
+        gap: 6px;
+        letter-spacing: 0.04em;
+        font-size: 9.5px;
+        padding: 6px 12px;
+      }
+
+      .hide-sm {
+        display: none;
+      }
+
+      .marquee {
+        top: auto;
+        bottom: calc(50vh + 28.33vw + 16px);
+      }
+
+      .wash-tag {
+        bottom: auto;
+        top: calc(50vh + 28.33vw + 16px);
+      }
+
+      .mobile-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        position: fixed;
+        left: 50%;
+        top: calc(50vh + 28.33vw + 56px);
+        transform: translateX(-50%);
+        width: min(90vw, 360px);
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: rgba(21, 16, 36, 0.72);
+        border: 1px solid rgba(189, 178, 215, 0.16);
+        z-index: 1;
+        pointer-events: none;
+        text-align: center;
+        font-size: 11px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+
+      .mobile-card strong {
+        color: var(--mint);
+        letter-spacing: 0.1em;
+        font-size: 10px;
+      }
+    }
   </style>
 </head>
 <body>
+  <div class="chrome marquee" aria-hidden="true">
+    <svg class="drum-icon" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="9.5" stroke="#73e5cf" stroke-width="2"/>
+      <path d="M12 12c0-3 2.5-5 5-4M12 12c2.6 1.5 3.1 4.6 1 6.4M12 12c-2.6 1.5-5.5.4-6-2.4" stroke="#ffd166" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span class="badge">24H SPIN-O-MAT</span>
+    <span class="hi hide-sm">SECTOR 04</span>
+    <span class="sep hide-sm">/</span>
+    <span>LAUNDROMAT DIMENSION</span>
+    <span class="dot"></span>
+  </div>
+
   <canvas id="game"></canvas>
+
+  <div class="chrome wash-tag" aria-hidden="true">
+    <span class="gold">25¢ PER SPIN</span>
+    <span class="sep">·</span>
+    <span>WASH COLD</span>
+    <span class="sep">·</span>
+    <span>TUMBLE DRY HIGH</span>
+    <span class="sep">·</span>
+    <span class="hi">NO BLEACH</span>
+  </div>
+
+  <div class="mobile-card" aria-hidden="true">
+    <strong>CARE LABEL // KEYBOARD + MOUSE RECOMMENDED</strong>
+    <span>WASD move · Mouse/Arrows fire · Space dash · M mute</span>
+  </div>
+
   <!-- Classic scripts, load order matters: engine first. Owners in API.md. -->
   <script src="engine.js"></script>
   <script src="art.js"></script>
