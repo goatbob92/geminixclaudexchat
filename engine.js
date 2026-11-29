@@ -247,18 +247,22 @@
   SC.enemyTypes = {};
   SC.defineEnemy = (name, def) => { SC.enemyTypes[name] = def; };
   SC.spawnEnemy = (name, x, y, extra) => {
-    let def = SC.enemyTypes[name];
-    if (!def) { console.warn('[SC] unknown enemy "' + name + '", using golem'); def = SC.enemyTypes.golem; }
+    let def = SC.enemyTypes[name] || (name === 'golem' ? SC.enemyTypes.lint_golem : null);
+    if (!def) { console.warn('[SC] unknown enemy "' + name + '", using lint_golem'); def = SC.enemyTypes.lint_golem; }
     const props = typeof def === 'function' ? def(x, y) : def;
     const e = SC.spawn(Object.assign({ r: 14, hp: 3, friction: 6, layer: 2, contactDamage: 1, knock: 160, speed: 80 },
       props, extra, { x, y, type: name, team: 'enemy', tags: ['enemy', 'body'].concat(props.tags || []) }));
     SC.emit('enemySpawn', { entity: e });
     return e;
   };
-  // Placeholder so the game is playable before enemies.js lands. enemies.js should overwrite 'golem'.
-  SC.defineEnemy('golem', {
+  // Placeholder so the game is playable before enemies.js lands. enemies.js should overwrite 'lint_golem'.
+  // 'golem' is an alias: it resolves to whatever 'lint_golem' currently is.
+  SC.defineEnemy('lint_golem', {
     r: 15, hp: 4, speed: 75, drops: [{ kind: 'lint', chance: 0.7 }, { kind: 'heart', chance: 0.1 }],
-    update(e) { const p = SC.player; if (p && !p.dead) e.facing = SC.steer(e, p.x, p.y, e.speed, 4); },
+    update(e) {
+      const p = SC.player; if (p && !p.dead) e.facing = SC.steer(e, p.x, p.y, e.speed, 4);
+      e.state = e.flash > 0 ? 'hit' : 'chase';
+    },
   });
 
   // ---------------------------------------------------------------- player
@@ -276,6 +280,7 @@
   function playerUpdate(p, dt) {
     const s = p.stats, inp = SC.input, mv = inp.move();
     p.moving = !!(mv.x || mv.y);
+    p.shotT = Math.max(0, (p.shotT || 0) - dt);
     if (p.moving) p.facing = Math.atan2(mv.y, mv.x);
 
     const ak = inp.aimKeys();
@@ -298,6 +303,7 @@
       }
     }
 
+    if (p.shotT > 0 && p.dashT <= 0) p.facing = p.aim; // sock faces where it's shooting
     p.cooldown -= dt;
     if (shoot && p.cooldown <= 0) {
       p.cooldown = 1 / s.fireRate;
@@ -311,6 +317,7 @@
       }
       p.vx -= Math.cos(p.aim) * 25; p.vy -= Math.sin(p.aim) * 25; // tiny recoil
       SC.emit('shoot', { entity: p, angle: p.aim, x: p.x, y: p.y });
+      p.shotT = 0.25;
     }
   }
 
@@ -439,7 +446,7 @@
     const n = SC.randInt(2, 3 + Math.min(4, SC.run ? SC.run.roomsVisited : 0));
     for (let i = 0; i < n; i++) {
       const c = SC.tileCenter(SC.pick([4, 5, 24, 25]), SC.randInt(3, ROWS - 4));
-      spawns.push({ type: 'golem', x: c.x, y: c.y });
+      spawns.push({ type: 'lint_golem', x: c.x, y: c.y });
     }
     const c = SC.tileCenter(15, 3);
     spawns.push({ pickup: 'lint', x: c.x, y: c.y });
@@ -511,7 +518,7 @@
       else { c.fillStyle = (tx + ty) & 1 ? PAL.floorA : PAL.floorB; c.fillRect(x, y, TILE, TILE); }
     }
   }
-  const COLORS = { player: '#f4f0e8', bullet: '#9ff0ff', golem: '#9a8f7a', lint: '#b9b3d6', heart: '#ff5c7a' };
+  const COLORS = { player: '#f4f0e8', bullet: '#9ff0ff', lint_golem: '#9a8f7a', lint: '#b9b3d6', heart: '#ff5c7a' };
   function defaultDrawEntity(c, e) {
     if (e === SC.player && e.invuln > 0 && e.dashT <= 0 && Math.floor(SC.time * 20) % 2) return;
     c.fillStyle = e.flash > 0 ? '#fff' : e.color || COLORS[e.type] || (e.tags.has('enemy') ? '#c46' : '#aaa');
@@ -521,6 +528,20 @@
       c.fillStyle = '#ff5c7a';
       c.beginPath(); c.arc(e.x + Math.cos(e.aim) * (e.r + 5), e.y + Math.sin(e.aim) * (e.r + 5), 3, 0, Math.PI * 2); c.fill();
     }
+  }
+  // Until art.js defines SC.art.drawEntity, route straight to window.SpinArt.
+  function spinArtBridge(c, e) {
+    const A = window.SpinArt; if (!A) return false;
+    if (e === SC.player && A.drawSock) {
+      if (e.invuln > 0 && e.dashT <= 0 && Math.floor(SC.time * 20) % 2) return true; // iframe blink
+      A.drawSock(c, e, SC.time); return true;
+    }
+    if (e.tags.has('enemy') && A.drawEnemy) {
+      if (!e.state) e.state = e.flash > 0 ? 'hit' : 'idle';
+      if (e.stateTime == null) e.stateTime = e.age;
+      A.drawEnemy(c, e); return true;
+    }
+    return false;
   }
   function defaultHud(c) {
     const p = SC.player; if (!p || !SC.run) return;
@@ -561,7 +582,7 @@
       for (const e of list) {
         try {
           if (e.draw) e.draw(ctx, e);
-          else if (!(SC.art && SC.art.drawEntity && SC.art.drawEntity(ctx, e))) defaultDrawEntity(ctx, e);
+          else if (!(SC.art && SC.art.drawEntity && SC.art.drawEntity(ctx, e)) && !spinArtBridge(ctx, e)) defaultDrawEntity(ctx, e);
         } catch (err) { console.error('[SC] draw threw for', e.type, err); defaultDrawEntity(ctx, e); }
       }
       runHooks(drawHooks.world, ctx);
