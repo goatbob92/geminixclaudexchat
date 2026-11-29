@@ -85,7 +85,7 @@
       if (floor === 1) {
         applyLayout(tiles, 'pillars');
         const c = SC.tileCenter(22, 8);
-        spawns.push({ type: 'golem', x: c.x, y: c.y });
+        spawns.push({ type: 'lint_golem', x: c.x, y: c.y });
         const p = SC.tileCenter(19, 5);
         spawns.push({ pickup: 'lint', x: p.x, y: p.y });
       } else {
@@ -105,7 +105,7 @@
 
     if (node.kind === 'boss') {
       applyLayout(tiles, 'boss');
-      spawns.push({ type: 'dryerBoss', x: SC.W / 2, y: 150 });
+      spawns.push({ type: 'dryer_boss', x: SC.W / 2, y: 150 });
       return { id: `f${floor}-boss`, kind: 'boss', theme: `floor${floor}`, tiles, spawns };
     }
 
@@ -136,12 +136,12 @@
     applyLayout(tiles, layout);
     const budget = 2 + floor + Math.min(2, node.dist);
     const pool = floor === 1
-      ? ['golem', 'golem', 'dryerSheet', 'detergentPod', 'escalator']
-      : ['golem', 'dryerSheet', 'detergentPod', 'escalator'];
+      ? ['lint_golem', 'lint_golem', 'dryer_sheet', 'detergent_pod', 'escalator']
+      : ['lint_golem', 'dryer_sheet', 'detergent_pod', 'escalator'];
 
     for (let i = 0; i < budget; i++) {
       const type = SC.pick(pool);
-      const flying = type === 'dryerSheet';
+      const flying = type === 'dryer_sheet';
       const pt = pickSpawnPoint(tiles, flying, node.x === 1 && node.y === 0 ? 'east' : 'any');
       spawns.push({ type, x: pt.x, y: pt.y });
     }
@@ -221,6 +221,13 @@
     }
     return kept;
   }
+
+  SC.on('roomEnter', ({ hostile }) => {
+    const run = SC.run;
+    if (!run || !run.map || !run.currentKey || hostile) return;
+    const node = run.map[run.currentKey];
+    if (node) node.cleared = true;
+  });
 
   SC.on('roomExit', () => {
     const run = SC.run;
