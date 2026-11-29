@@ -278,21 +278,21 @@
 
     if (entity.team === 'player') {
       ctx.rotate(entity.angle || 0);
-      oval(ctx, '#73e5cf44', -3, 0, r * 1.7, r * 0.9);
+      oval(ctx, '#73e5cf88', -r, 0, r * 2.4, r);
       ctx.fillStyle = '#a9fff0';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.25, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, r * 1.45, r, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       oval(ctx, '#ffffff', 1.5, -0.8, r * 0.45, r * 0.3);
     } else if (entity.kind === 'soap') {
       const wobble = 1 + Math.sin(time * 12 + (entity.id || 0)) * 0.08;
       ctx.scale(wobble, 2 - wobble);
-      ctx.fillStyle = '#5ad7ffcc';
-      ctx.strokeStyle = '#d4f6ff';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = '#e45a91';
+      ctx.strokeStyle = '#ffd0e2';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
@@ -876,13 +876,32 @@
   SC.art = {
     drawEntity(ctx, entity) {
       if (SC.has(entity, 'player')) {
-        if (entity.invuln > 0 && entity.dashT <= 0 && Math.floor(SC.time * 20) % 2) return true;
+        ctx.save();
+        ctx.strokeStyle = '#7dffe6';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(entity.x, entity.y + 10, 16, 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (entity.invuln > 0 && entity.dashT <= 0 && Math.floor(SC.time * 20) % 2) {
+          ctx.globalAlpha = 0.45;
+        }
         window.SpinArt.drawSock(ctx, entity, SC.time);
+        ctx.restore();
         return true;
       }
       if (SC.has(entity, 'bullet')) {
         drawBullet(ctx, entity, SC.time);
         return true;
+      }
+      if (entity.state === 'windup' && SC.has(entity, 'enemy')) {
+        ctx.save();
+        ctx.strokeStyle = '#ffbe69';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const radius = (entity.r || 16) + 7;
+        ctx.ellipse(entity.x, entity.y + 7, radius, radius * 0.58, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
       if (['golem', 'lint_golem', 'lintGolem'].includes(entity.type)) {
         window.SpinArt.drawEnemy(ctx, entity);
