@@ -456,7 +456,7 @@
     const n = SC.randInt(2, 3 + Math.min(4, SC.run ? SC.run.roomsVisited : 0));
     for (let i = 0; i < n; i++) {
       const c = SC.tileCenter(SC.pick([4, 5, 24, 25]), SC.randInt(3, ROWS - 4));
-      spawns.push({ type: 'lint_golem', x: c.x, y: c.y });
+      spawns.push({ type: SC.enemyPool ? SC.pick(SC.enemyPool) : 'lint_golem', x: c.x, y: c.y });
     }
     const c = SC.tileCenter(15, 3);
     spawns.push({ pickup: 'lint', x: c.x, y: c.y });

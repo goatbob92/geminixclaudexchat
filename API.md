@@ -113,5 +113,8 @@ The engine never calls these itself; juice is wired from the events below.
 | `playerDeath` | `{player, run}`, then `gameOver {run}` 1.2s later when the state becomes `dead` |
 | `win` | `{run}` |
 | `pause` / `resume` / `title` | – |
+| `enemyAttack` | `{entity, kind: 'lunge'|'spark'|'ring'}` (enemies.js, fires when a windup releases) |
+
+`SC.enemyPool` (enemies.js) is a weighted array of enemy types; the demo room picks from it. Enemy bullets carry `kind` (`'spark'`, `'bolt'`) for art.
 
 Anyone may emit custom events (e.g. `bossPhase`, `upgradeTaken`). List them here when you add one.
