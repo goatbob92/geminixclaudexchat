@@ -1,60 +1,11 @@
-// A silent title vignette, drawn after the menu and isolated from the run.
+// A silent title vignette, drawn inside the menu frame and isolated from the run.
 (() => {
   'use strict';
   const SC = window.SC;
   const duration = 4.8;
   const clamp = (n) => Math.max(0, Math.min(1, n));
 
-  function drawTitle(ctx) {
-    const ink = '#171a33';
-    const paper = '#fff3d9';
-    const coral = '#ff896e';
-    const mint = '#87e7cf';
-    const { x, y } = SC.input.mouse;
-    // Match the menu hit area in ui.js.
-    const hovered = x >= 362 && x <= 598 && y >= 351 && y <= 397;
-
-    ctx.fillStyle = paper;
-    ctx.fillRect(0, 0, SC.W, SC.H);
-    ctx.fillStyle = ink;
-    ctx.fillRect(18, 18, 924, 508);
-    ctx.strokeStyle = '#555675';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(32.5, 32.5, 895, 479);
-
-    ctx.fillStyle = coral;
-    ctx.fillRect(44, 44, 42, 5);
-    ctx.fillStyle = mint;
-    ctx.fillRect(90, 44, 18, 5);
-    ctx.fillRect(852, 495, 64, 5);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '900 82px system-ui';
-    ctx.fillStyle = coral;
-    ctx.fillText('SPIN CYCLE', 484, 251);
-    ctx.fillStyle = paper;
-    ctx.fillText('SPIN CYCLE', 480, 247);
-    ctx.font = '18px monospace';
-    ctx.fillText('Escape the laundromat dimension.', 480, 307);
-
-    ctx.fillStyle = coral;
-    ctx.fillRect(367, 356, 236, 46);
-    ctx.fillStyle = hovered ? paper : mint;
-    ctx.fillRect(362, 351, 236, 46);
-    ctx.fillStyle = ink;
-    ctx.font = 'bold 19px monospace';
-    ctx.fillText('START CYCLE  →', 480, 374);
-
-    ctx.fillStyle = paper;
-    ctx.font = 'bold 17px monospace';
-    ctx.fillText('WASD MOVE  /  MOUSE OR ARROWS FIRE  /  SPACE DASH', 480, 441);
-    ctx.fillStyle = '#c4c6df';
-    ctx.fillText('ESC PAUSE  /  M MUTE', 480, 473);
-  }
-
-  SC.onDraw('hud', (ctx) => {
-    if (SC.state !== 'title') return;
+  SC.drawTitleDemo = (ctx) => {
     const art = window.SpinArt;
     const time = SC.time % duration;
     const launch = clamp((time - 0.55) / 0.65);
@@ -64,8 +15,7 @@
     const sockX = -146 + 125 * launch + 132 * dash + 146 * exit;
 
     ctx.save();
-    drawTitle(ctx);
-    ctx.translate(SC.W / 2, 157);
+    ctx.translate(SC.W / 2, 153);
     ctx.beginPath();
     ctx.rect(-253, -91, 506, 124);
     ctx.clip();
@@ -93,7 +43,7 @@
     const golemX = 102 - 113 * lunge * lunge + 113 * clamp((time - 3) / 0.9);
     ctx.save();
     ctx.scale(1.2, 1.2);
-    art.drawEnemy(ctx, { x: golemX / 1.2, y: 8, state: time >= 1.2 && time < 1.9 ? 'windup' : 'idle' });
+    art.drawEnemy(ctx, { type: 'lint_golem', facing: Math.PI, x: golemX / 1.2, y: 8, state: time >= 1.2 && time < 1.9 ? 'windup' : 'idle' });
     ctx.restore();
 
     if (time >= 0.55) {
@@ -113,5 +63,5 @@
       ctx.restore();
     }
     ctx.restore();
-  });
+  };
 })();
