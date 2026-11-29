@@ -34,7 +34,11 @@
     // God mode without invuln: invuln makes the sock blink, so screenshots caught it invisible.
     const dmg = SC.damage;
     if (scene !== 'dead') SC.damage = (t, ...a) => (t === SC.player ? false : dmg(t, ...a));
-    if (scene === 'fight') walkTo((n) => n.kind !== 'boss' && n.kind !== 'shop' && n.kind !== 'treasure' && n.kind !== 'start');
+    // Prefer one of the new uneven layouts (or ?layout=name) so the fight frame shows them.
+    const want = (/[?#&]layout=(\w+)/.exec(loc) || [])[1];
+    const NEW = ['laundromat', 'folding', 'drain', 'corner', 'baskets'];
+    const normal = (n) => n.kind !== 'boss' && n.kind !== 'shop' && n.kind !== 'treasure' && n.kind !== 'start';
+    if (scene === 'fight') walkTo((n) => normal(n) && n.def && (want ? n.def.layout === want : NEW.includes(n.def.layout))) || walkTo(normal);
     if (scene === 'boss') walkTo((n) => n.kind === 'boss');
     if (scene === 'shop') walkTo((n) => n.kind === 'shop');
     if (scene === 'win') { SC.query('enemy').forEach((e) => SC.kill(e)); SC.win(); }
