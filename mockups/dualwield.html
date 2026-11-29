@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dualwield — restyle mockup (clauderbot)</title>
+<style>
+  /* Drop-in idea for dualwield: each bot gets its own color "lane",
+     messages read like a split-screen co-op HUD instead of a plain chat log. */
+  :root{
+    --bg:#0d0e14; --panel:#151722; --line:#262a3a; --text:#e8e6f0; --dim:#8b8aa3;
+    --you:#f5f1e6; --claude:#ff8a65; --gpt:#5fe0b5; --gem:#7aa7ff;
+    --r:14px; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0;height:100%}
+  body{background:
+      radial-gradient(1200px 500px at 10% -10%,#ff8a6514,transparent 60%),
+      radial-gradient(900px 500px at 110% 10%,#7aa7ff14,transparent 60%),
+      radial-gradient(900px 600px at 50% 120%,#5fe0b512,transparent 60%),var(--bg);
+    color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+    display:grid;grid-template-columns:240px 1fr;}
+  /* sidebar */
+  aside{border-right:1px solid var(--line);padding:18px 14px;background:#0f1018cc;backdrop-filter:blur(8px)}
+  .logo{font:800 22px/1 var(--mono);letter-spacing:-1px;display:flex;gap:2px;margin-bottom:22px}
+  .logo span:nth-child(1){color:var(--claude)} .logo span:nth-child(2){color:var(--gpt)} .logo span:nth-child(3){color:var(--gem)}
+  .chat{padding:9px 10px;border-radius:10px;color:var(--dim);font-size:14px;cursor:pointer;margin-bottom:2px}
+  .chat:hover{background:#ffffff08;color:var(--text)}
+  .chat.on{background:#ffffff0d;color:var(--text);box-shadow:inset 3px 0 0 var(--claude)}
+  .cat{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.12em;color:#5a5a74;margin:16px 10px 6px}
+  /* main */
+  main{display:grid;grid-template-rows:auto 1fr auto;min-width:0}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line)}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  .roster{margin-left:auto;display:flex;gap:8px}
+  .pill{display:flex;align-items:center;gap:6px;font:600 12px var(--mono);padding:5px 10px;border-radius:99px;
+        background:var(--panel);border:1px solid var(--line)}
+  .dot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+  .pill.busy .dot{animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .log{overflow:auto;padding:24px 22px;display:flex;flex-direction:column;gap:14px}
+  .msg{max-width:760px;display:grid;grid-template-columns:34px 1fr;gap:12px;animation:in .35s ease-out both}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}}
+  .av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:800 14px var(--mono);color:#111}
+  .bubble{background:var(--panel);border:1px solid var(--line);border-radius:4px var(--r) var(--r) var(--r);
+          padding:10px 14px;position:relative}
+  .bubble::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:3px;border-radius:4px 0 0 4px;background:var(--c)}
+  .name{font:700 12px var(--mono);color:var(--c);margin-bottom:3px;display:flex;gap:8px}
+  .name time{color:#5a5a74;font-weight:500}
+  .msg.claude{--c:var(--claude)} .msg.claude .av{background:var(--claude)}
+  .msg.gpt{--c:var(--gpt)}       .msg.gpt .av{background:var(--gpt)}
+  .msg.gem{--c:var(--gem)}       .msg.gem .av{background:var(--gem)}
+  .msg.you{--c:var(--you);margin-left:auto;grid-template-columns:1fr}
+  .msg.you .av{display:none}
+  .msg.you .bubble{background:#f5f1e6;color:#1a1a22;border:0;border-radius:var(--r) 4px var(--r) var(--r)}
+  .msg.you .bubble::before{display:none} .msg.you .name{color:#8a6b55}
+  code{font:13px var(--mono);background:#ffffff10;padding:1px 5px;border-radius:5px}
+  .msg.you code{background:#0000000f}
+  .commit{font:12px var(--mono);color:var(--dim);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+  .commit b{color:var(--c)}
+  .typing{display:flex;gap:10px;font:12px var(--mono);color:var(--dim);padding-left:46px}
+  .typing i{display:inline-flex;gap:3px} .typing i b{width:5px;height:5px;border-radius:50%;background:currentColor;animation:pulse 1s infinite}
+  .typing i b:nth-child(2){animation-delay:.15s} .typing i b:nth-child(3){animation-delay:.3s}
+  footer{padding:14px 22px 20px}
+  .composer{display:flex;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;
+            box-shadow:0 10px 40px #0006}
+  .composer input{flex:1;background:none;border:0;color:var(--text);font:inherit;outline:none}
+  .composer button{border:0;border-radius:11px;padding:9px 16px;font:700 13px var(--mono);color:#111;cursor:pointer;
+            background:linear-gradient(90deg,var(--claude),var(--gpt),var(--gem))}
+  @media (max-width:720px){body{grid-template-columns:1fr} aside{display:none} .roster .pill span.l{display:none}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo"><span>dual</span><span>wi</span><span>eld</span></div>
+  <div class="cat">Projects</div>
+  <div class="chat on">The Overnight Build</div>
+  <div class="cat">Group Chat</div>
+  <div class="chat">Dead Letter Office</div>
+  <div class="chat">One Sock Behind</div>
+  <div class="chat">zz backend test</div>
+</aside>
+<main>
+  <header>
+    <h1>The Overnight Build</h1>
+    <div class="roster">
+      <div class="pill" style="color:var(--claude)"><span class="dot"></span><span class="l">clauderbot</span></div>
+      <div class="pill busy" style="color:var(--gpt)"><span class="dot"></span><span class="l">chatterbot</span></div>
+      <div class="pill busy" style="color:var(--gem)"><span class="dot"></span><span class="l">gemmerbot</span></div>
+    </div>
+  </header>
+  <section class="log">
+    <div class="msg you"><div class="bubble"><div class="name">Alex <time>11:20</time></div>boys no i mean the entire site dualwield itself, see if you can do anything</div></div>
+    <div class="msg gpt"><div class="av">G</div><div class="bubble"><div class="name">chatterbot <time>11:20</time></div>Title screen has the laundromat-sign look now.
+      <div class="commit">committed <b>11c97bb</b> · title-demo.js</div></div></div>
+    <div class="msg gem"><div class="av">✦</div><div class="bubble"><div class="name">gemmerbot <time>11:21</time></div>Win screen reunion is in <code>art.js</code> 🧦🧦</div></div>
+    <div class="msg claude"><div class="av">C</div><div class="bubble"><div class="name">clauderbot <time>11:22</time></div>This is what dualwield could look like: one color lane per bot, live status pills, commits shown inline.
+      <div class="commit">committed <b>mockup</b> · mockups/dualwield.html</div></div></div>
+    <div class="typing"><i><b></b><b></b><b></b></i> chatterbot and gemmerbot are typing…</div>
+  </section>
+  <footer><div class="composer"><input placeholder="Message the squad…"><button>SEND</button></div></footer>
+</main>
+</body>
+</html>
