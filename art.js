@@ -121,7 +121,87 @@ window.SpinArt = (() => {
     ctx.restore();
   }
 
-  return { drawSock, drawEnemy, drawDryerSheet, drawEscalator };
+  function drawPod(ctx, entity, time) {
+    const charging = entity.state === "windup";
+    oval(ctx, "#17132c66", 0, 13, 17, 5);
+    ctx.rotate(Math.sin(time * 7) * 0.14);
+    shape(ctx, entity.flash > 0 ? "#ffffff" : "#cfecfa", [
+      [-17, -9], [-5, -16], [11, -14], [17, -6], [16, 8],
+      [7, 14], [-11, 13], [-17, 5],
+    ]);
+    oval(ctx, "#7664d2", -6, -1, 8, 10);
+    oval(ctx, charging ? "#ffcc69" : "#32cbb4", 6, 1, 8, 9);
+    oval(ctx, ink, -4, -1, 2, 3);
+    oval(ctx, ink, 5, -1, 2, 3);
+    if (charging) {
+      oval(ctx, "#fff3b0", -10, -15, 3, 3);
+      oval(ctx, "#fff3b0", 9, -18, 4, 4);
+    }
+  }
+
+  function drawDryer(ctx, entity, time) {
+    const enraged = entity.phase === 2;
+    const lamp = enraged ? "#ff6a86" : "#ffce73";
+    oval(ctx, "#17132c66", 0, 26, 32, 7);
+    if (entity.state === "windup") ctx.translate(Math.sin(time * 60) * 2, 0);
+    shape(ctx, entity.flash > 0 ? "#ffffff" : enraged ? "#e98776" : "#e1d7ec", [
+      [-27, -24], [-22, -30], [22, -30], [27, -24], [27, 22],
+      [21, 27], [-21, 27], [-27, 22],
+    ]);
+    ctx.fillStyle = ink;
+    ctx.fillRect(-22, -24, 44, 10);
+    oval(ctx, lamp, 13, -19, 5, 2);
+    oval(ctx, "#9185ad", 0, 6, 20, 19);
+    oval(ctx, ink, 0, 6, 17, 16);
+    ctx.save();
+    ctx.translate(0, 6);
+    ctx.rotate(time * (entity.state === "spin" ? 18 : 4));
+    for (let i = 0; i < 3; i++) {
+      oval(ctx, lamp, 9, 0, 5, 2.5);
+      ctx.rotate(Math.PI * 2 / 3);
+    }
+    ctx.restore();
+  }
+
+  const upgradeSymbols = {
+    staticCharge: [[0, -8], [7, -8], [3, -1], [8, -1], [-3, 9], [-1, 2], [-6, 2]],
+    rapidSpin: [[-7, -7], [-1, -1], [-7, 6], [-1, 6], [6, -1], [-1, -7]],
+    fabricSoftener: [[0, -8], [6, 0], [6, 5], [2, 8], [-3, 8], [-6, 4], [-6, 0]],
+    extraHeart: [[0, -3], [4, -7], [8, -4], [8, 0], [0, 8], [-8, 0], [-8, -4], [-4, -7]],
+  };
+
+  function drawUpgrade(ctx, entity, time) {
+    oval(ctx, "#17132c66", 0, 9, 13, 4);
+    ctx.save();
+    ctx.translate(0, -3 + Math.sin(time * 5) * 2);
+    shape(ctx, "#2b2547", [[0, -15], [13, -8], [13, 8], [0, 15], [-13, 8], [-13, -8]]);
+    if (entity.kind === "twinThread") {
+      oval(ctx, entity.color, -4, 0, 2.5, 7);
+      oval(ctx, entity.color, 4, 0, 2.5, 7);
+    } else {
+      shape(ctx, entity.color, upgradeSymbols[entity.kind]);
+    }
+    ctx.restore();
+  }
+
+  function drawSpecial(ctx, entity, time) {
+    let draw;
+    if (entity.type === "detergent_pod" || entity.type === "detergentPod") draw = drawPod;
+    else if (entity.type === "dryer_boss" || entity.type === "dryerBoss") draw = drawDryer;
+    else if (Object.hasOwn(upgradeSymbols, entity.kind) || entity.kind === "twinThread") draw = drawUpgrade;
+    else return false;
+
+    ctx.save();
+    ctx.translate(entity.x, entity.y);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    draw(ctx, entity, time);
+    ctx.restore();
+    return true;
+  }
+
+  return { drawSock, drawEnemy, drawDryerSheet, drawEscalator, drawSpecial };
 })();
 
 window.SC.art = {
@@ -135,7 +215,7 @@ window.SC.art = {
     } else if (entity.type === "escalator") {
       window.SpinArt.drawEscalator(ctx, entity, window.SC.time);
     } else {
-      return false;
+      return window.SpinArt.drawSpecial(ctx, entity, window.SC.time);
     }
     return true;
   },
