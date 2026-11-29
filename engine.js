@@ -185,6 +185,7 @@
     if (!target || target.dead || target.invuln > 0 || amount <= 0) return false;
     target.hp -= amount;
     target.flash = 0.1;
+    if (target !== SC.player) target.stunT = Math.max(target.stunT || 0, target.stunTime == null ? 0.12 : target.stunTime);
     if (source && source.knock) {
       let ax, ay;
       if (source.tags && source.tags.has('bullet')) { const l = Math.hypot(source.vx, source.vy) || 1; ax = source.vx / l; ay = source.vy / l; }
@@ -260,7 +261,9 @@
   SC.defineEnemy('lint_golem', {
     r: 15, hp: 4, speed: 75, drops: [{ kind: 'lint', chance: 0.7 }, { kind: 'heart', chance: 0.1 }],
     update(e) {
-      const p = SC.player; if (p && !p.dead) e.facing = SC.steer(e, p.x, p.y, e.speed, 4);
+      const p = SC.player;
+      if (e.stunT > 0) { e.state = 'hit'; return; } // let the knockback play out
+      if (p && !p.dead) e.facing = SC.steer(e, p.x, p.y, e.speed, 4);
       e.state = e.flash > 0 ? 'hit' : 'chase';
     },
   });
@@ -289,12 +292,19 @@
     else { p.aim = Math.atan2(mouse.y + SC.camera.y - p.y, mouse.x + SC.camera.x - p.x); shoot = mouse.down; }
 
     p.dashCdT -= dt;
+    p.dashBuf = Math.max(0, (p.dashBuf || 0) - dt);
+    if (inp.anyPressed('Space', 'ShiftLeft', 'ShiftRight') || mouse.rightPressed) p.dashBuf = 0.12; // early presses count
     if (p.dashT > 0) {
       p.dashT -= dt;
+      if (p.dashT <= 0) { // leave the dash at run speed instead of skating
+        const v = Math.hypot(p.vx, p.vy), cap = s.speed * 1.15;
+        if (v > cap) { p.vx *= cap / v; p.vy *= cap / v; }
+      }
     } else {
       const k = 1 - Math.exp(-s.accel * dt);
       p.vx += (mv.x * s.speed - p.vx) * k; p.vy += (mv.y * s.speed - p.vy) * k;
-      if ((inp.anyPressed('Space', 'ShiftLeft', 'ShiftRight') || mouse.rightPressed) && p.dashCdT <= 0) {
+      if (p.dashBuf > 0 && p.dashCdT <= 0) {
+        p.dashBuf = 0;
         const a = p.moving ? p.facing : p.aim;
         p.dashT = s.dashTime; p.dashCdT = s.dashCd;
         p.vx = Math.cos(a) * s.dashSpeed; p.vy = Math.sin(a) * s.dashSpeed;
@@ -491,6 +501,7 @@
       e.age += dt;
       if (e.flash > 0) e.flash -= dt;
       if (e.invuln > 0) e.invuln -= dt;
+      if (e.stunT > 0) e.stunT -= dt;
       if (e.update) e.update(e, dt);
       if (e.dead) continue;
       if (e.friction) { const f = Math.exp(-e.friction * dt); e.vx *= f; e.vy *= f; }
