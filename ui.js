@@ -324,13 +324,17 @@
     const title = state === "title";
     menuBackdrop(ctx, title);
     stitchedFrame(ctx);
-    ctx.save();
-    ctx.translate(SC.W / 2, 153);
-    ctx.scale(2.6, 2.6);
-    if (window.SpinArt && window.SpinArt.drawSock) {
-      window.SpinArt.drawSock(ctx, { x: 0, y: 0 }, SC.time);
+    if (title && SC.drawTitleDemo) {
+      SC.drawTitleDemo(ctx);
+    } else {
+      ctx.save();
+      ctx.translate(SC.W / 2, 153);
+      ctx.scale(2.6, 2.6);
+      if (window.SpinArt && window.SpinArt.drawSock) {
+        window.SpinArt.drawSock(ctx, { x: 0, y: 0 }, SC.time);
+      }
+      ctx.restore();
     }
-    ctx.restore();
     wordmark(ctx, title ? "SPIN CYCLE" : state === "win" ? "SOCK FOUND" : "CYCLE ENDED", 239);
     label(ctx, title ? "Escape the laundromat dimension." :
       `FLOOR ${SC.run.floor}   /   LINT ${SC.run.lint}   /   KILLS ${SC.run.kills}   /   TIME ${formatTime(SC.run.time)}`,
