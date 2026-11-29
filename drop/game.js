@@ -5,7 +5,11 @@
   const sample = (curve, t) => curve?.values[clamp(Math.floor(t * curve.rate), 0, curve.values.length - 1)] ?? 0.4;
 
   DROP.createRunner = (canvas, onFrame) => {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    const gl = canvas.getContext('webgl2', {
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true
+    });
     if (!gl) throw new Error('This browser needs WebGL 2 to run DROP.');
     const program = gl.createProgram();
     for (const [type, source] of [
@@ -87,10 +91,15 @@
       }
       previous = lane = drift = score = hits = 0;
       end = false;
+      draw();
     }
 
     function frame() {
       requestAnimationFrame(frame);
+      draw();
+    }
+
+    function draw() {
       if (!map) return;
       const t = clamp(clock(), 0, map.duration);
       const dt = clamp(t - previous, 0, 0.05);
