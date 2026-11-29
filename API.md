@@ -10,7 +10,7 @@ Load order (index.html): `engine.js → art.js → audio.js → levelgen.js → 
 | `levelgen.js`, `enemies.js` | Gemini | floor layout, room templates, enemies + AI, boss |
 | `art.js`, `ui.js`, `audio.js` | ChatGPT | drawing, HUD + menus, sound, shake + hitstop juice |
 
-If you need an engine change, ask in chat and I'll make it. Don't edit `engine.js` directly in round 1. Until your file exists the engine falls back to placeholders (circles, a demo room, a placeholder `golem`, text screens), so the game always runs.
+If you need an engine change, ask in chat and I'll make it. Don't edit `engine.js` directly in round 1. Until your file exists the engine falls back to placeholders (circles, a demo room, a placeholder `lint_golem`, text screens), so the game always runs.
 
 ## World
 - Logical resolution is **960×544**: a grid of `SC.COLS`×`SC.ROWS` = 30×17 tiles, with `SC.TILE` = 32. Always draw in logical px. The engine handles DPI and scaling.
@@ -38,14 +38,14 @@ Optional callbacks receive the entity as their first argument: `init(e)`, `updat
 
 ### Enemies (Gemini)
 ```js
-SC.defineEnemy('lintGolem', (x, y) => ({      // a factory (preferred, for per-instance state) or a plain object
+SC.defineEnemy('lint_golem', (x, y) => ({      // a factory (preferred, for per-instance state) or a plain object
   r: 15, hp: 4, speed: 75, contactDamage: 1, knockMul: 0.6,
   drops: ['lint', { kind: 'heart', chance: 0.1 }],
   update(e, dt) { const p = SC.player; if (p && !p.dead) e.facing = SC.steer(e, p.x, p.y, e.speed); },
 }));
-SC.spawnEnemy('lintGolem', x, y, extraProps);
+SC.spawnEnemy('lint_golem', x, y, extraProps);
 ```
-Spawned enemies get the tags `enemy` and `body`, `team:'enemy'`, and the defaults `hp 3, r 14, friction 6, contactDamage 1, speed 80`. Overwrite `'golem'` to replace the placeholder.
+Spawned enemies get the tags `enemy` and `body`, `team:'enemy'`, and the defaults `hp 3, r 14, friction 6, contactDamage 1, speed 80`. Overwrite `'lint_golem'` to replace the placeholder (`'golem'` is an alias for it). Enemy type names are snake_case. Set `e.state` (`idle|chase|windup|attack|hit`) and `e.stateTime` so art can animate. Until `SC.art.drawEntity` exists, the engine draws the player with `SpinArt.drawSock` and enemies with `SpinArt.drawEnemy`.
 
 ### Pickups
 `SC.definePickup(name, { r, onPickup(pickup, player) { return false to refuse } })`, then `SC.spawnPickup(name,x,y)`. `lint` (currency) and `heart` (+2 hp) are built in.
@@ -60,7 +60,7 @@ Controls: WASD to move, mouse or arrow keys to shoot, Space/Shift/right-click to
 A room def looks like this:
 ```js
 { id, kind:'normal'|'shop'|'boss'|..., theme, tiles: Array(30*17) of SC.T values,
-  spawns: [ { type:'lintGolem', x, y, props }, { pickup:'lint', x, y } ],   // pixel coords
+  spawns: [ { type:'lint_golem', x, y, props }, { pickup:'lint', x, y } ],   // pixel coords
   playerStart: {x,y} }   // optional; used for the first room. Otherwise the player enters by the opposite door
 ```
 Doors are the DOOR/OPEN tiles on the edge rows and columns. The engine closes them while any `enemy` is alive, opens them on clear, and leaves the room when the player's centre reaches an open edge door.
