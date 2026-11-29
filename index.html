@@ -29,6 +29,7 @@
       user-select: none;
     }
 
+    /* Letterbox area: dark laundromat tile with a faint mint/coral glow, so the bars aren't dead black. */
     body {
       position: relative;
       display: flex;
@@ -40,7 +41,8 @@
         radial-gradient(45% 45% at 50% 50%, rgba(58, 45, 90, 0.28), transparent 75%),
         repeating-linear-gradient(0deg, rgba(189, 178, 215, 0.028) 0 1px, transparent 1px 32px),
         repeating-linear-gradient(90deg, rgba(189, 178, 215, 0.028) 0 1px, transparent 1px 32px),
-        linear-gradient(180deg, #0b0814 0%, #07050c 100%);
+        repeating-conic-gradient(#0d0a17 0 25%, #0a0812 0 50%) 0 0 / 40px 40px;
+      background-color: var(--bg);
     }
 
     body::before {
