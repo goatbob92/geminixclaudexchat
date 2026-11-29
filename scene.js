@@ -30,13 +30,15 @@
   }
   SC.on('boot', () => setTimeout(() => {
     SC.newRun(4242);
-    const p = SC.player; p.invuln = 1e9;
-    SC.onTick && SC.onTick(() => { if (SC.player) SC.player.invuln = 1e9; });
+    const p = SC.player;
+    // God mode without invuln: invuln makes the sock blink, so screenshots caught it invisible.
+    const dmg = SC.damage;
+    if (scene !== 'dead') SC.damage = (t, ...a) => (t === SC.player ? false : dmg(t, ...a));
     if (scene === 'fight') walkTo((n) => n.kind !== 'boss' && n.kind !== 'shop' && n.kind !== 'treasure' && n.kind !== 'start');
     if (scene === 'boss') walkTo((n) => n.kind === 'boss');
     if (scene === 'shop') walkTo((n) => n.kind === 'shop');
     if (scene === 'win') { SC.query('enemy').forEach((e) => SC.kill(e)); SC.win(); }
-    if (scene === 'dead') { p.invuln = 0; SC.state = 'dead'; SC.emit('gameOver', { run: SC.run }); }
+    if (scene === 'dead') { SC.state = 'dead'; SC.emit('gameOver', { run: SC.run }); }
     // Hold fire toward the right so shots and muzzle FX show up in the frame.
     if (SC.input && SC.input.mouse) { SC.input.mouse.x = p.x + 200; SC.input.mouse.y = p.y; SC.input.mouse.down = true; }
   }, 50));
