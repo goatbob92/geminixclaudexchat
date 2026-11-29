@@ -524,7 +524,11 @@
       if (e.update) e.update(e, dt);
       if (e.dead) continue;
       if (e.friction) { const f = Math.exp(-e.friction * dt); e.vx *= f; e.vy *= f; }
-      moveEntity(e, dt);
+      // floor current hook: SC.floorFlow(e) -> {x, y} px/s or null. Added on top of the
+      // entity's own velocity for this move only, so it pushes without fighting steering.
+      const fl = SC.floorFlow ? SC.floorFlow(e) : null;
+      if (fl) { e.vx += fl.x; e.vy += fl.y; moveEntity(e, dt); e.vx -= fl.x; e.vy -= fl.y; }
+      else moveEntity(e, dt);
       if (e.hitWall && e.onWall) e.onWall(e);
       if (e.life != null && e.age >= e.life && !e.dead) { if (e.onExpire) e.onExpire(e); SC.remove(e); }
     }
