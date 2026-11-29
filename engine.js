@@ -358,7 +358,9 @@
       }
     }
     if (!p || p.dead) return;
+    const roomAtStart = SC.room;
     for (const e of ents) {
+      if (SC.room !== roomAtStart) return; // a pickup (floorPortal) loaded a new room; `ents` is stale
       if (e.dead || e === p) continue;
       if (e.contactDamage && e.tags.has('enemy') && SC.overlap(e, p)) SC.damage(p, e.contactDamage, e);
       else if (e.tags.has('pickup') && e.age > 0.25 && SC.overlap(e, p)) {
