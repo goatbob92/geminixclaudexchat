@@ -5,9 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SPIN CYCLE</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #08060e; overflow: hidden; }
-    body { display: flex; align-items: center; justify-content: center; }
-    canvas { display: block; cursor: crosshair; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    /* Letterbox area: dark laundromat tile with a faint mint/coral glow, so the bars aren't dead black. */
+    body {
+      display: flex; align-items: center; justify-content: center;
+      background:
+        radial-gradient(ellipse at 20% 10%, #73e5cf14, transparent 55%),
+        radial-gradient(ellipse at 80% 90%, #ff5c7a14, transparent 55%),
+        repeating-conic-gradient(#0d0a17 0 25%, #0a0812 0 50%) 0 0 / 40px 40px;
+      background-color: #08060e;
+    }
+    canvas { display: block; cursor: crosshair; box-shadow: 0 0 0 1px #2e2343, 0 20px 60px #000c; }
   </style>
 </head>
 <body>
