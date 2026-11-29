@@ -154,8 +154,8 @@
     </div>
   </header>
   <div class="tracks" aria-label="Choose a track">
-    <button data-track="0" aria-pressed="false">01 // Voltage · 132 BPM</button>
-    <button data-track="1" aria-pressed="false">02 // Velvet Drift · 96 BPM</button>
+    <button data-track="0" aria-pressed="false">01 // Neon Rinse · 128 BPM</button>
+    <button data-track="1" aria-pressed="false">02 // Undertow · 100 BPM</button>
     <label class="drop-pill">+ Drop Audio<input id="file" type="file" accept="audio/*"></label>
     <button id="pause" disabled>Pause</button>
   </div>
@@ -185,7 +185,8 @@
 <script src="game.js"></script>
 <script>
 (() => {
-  if (new URLSearchParams(location.search).get('embed') === '1') {
+  const embedded = new URLSearchParams(location.search).get('embed') === '1';
+  if (embedded) {
     document.body.classList.add('embed');
   }
   const stage = document.querySelector('#stage');
@@ -206,6 +207,7 @@
   const resSwap = document.querySelector('#resSwap');
   const buttons = [...document.querySelectorAll('[data-track]')];
   const demos = [];
+  let cue = 0;
   let runner, context, source, map, pending = 0, elapsed = 0, started = 0, playing = false, activeIndex = 0;
 
   const clock = () => playing ? elapsed + context.currentTime - started : elapsed;
@@ -244,17 +246,16 @@
       resultsOverlay.classList.add('show');
     }
   }
-  function load(nextMap) {
+  function load(nextMap, startAt = 0) {
     map = nextMap;
-    elapsed = 0;
+    elapsed = cue = startAt;
     resultsOverlay.classList.remove('show');
     track.textContent = map.title.toUpperCase() + ' · ' + Math.round(map.bpm) + ' BPM';
-    runner.load(map, clock);
+    runner.load(map, clock, startAt);
   }
   try {
     runner = DROP.createRunner(canvas, render);
-    const PreviewContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    load(demos[0] = DROP.builtIn(new PreviewContext(1, 1, 22050), false));
+    load({ ...DROP.demoMap(128), title: 'Neon Rinse' });
   } catch (error) {
     message.textContent = error.message;
     return;
@@ -265,17 +266,18 @@
     pause.disabled = true;
     buttons.forEach(button => button.setAttribute('aria-pressed', 'false'));
     try {
-      context ||= new (window.AudioContext || window.webkitAudioContext)();
+      context ||= DROP.audioContext();
       await context.resume();
       if (request !== pending) return;
       if (file && typeof DROP.analyze !== 'function') throw new Error('Track analysis is unavailable. The built-in tracks are ready to play.');
       message.textContent = file ? 'Analyzing ' + file.name + '…' : 'Loading demo…';
       const nextMap = file ? await DROP.analyze(file, { onProgress(value) {
         if (request === pending) message.textContent = 'Analyzing ' + file.name + ' · ' + Math.round(value * 100) + '%';
-      } }) : (demos[index] ||= DROP.builtIn(context, index === 1));
+      } }) : (demos[index] ||= await DROP.analyzeDemo(DROP.demos[index].id));
       if (request !== pending) return;
       if (index === 0 || index === 1) activeIndex = index;
-      load(nextMap);
+      const startAt = embedded && !file ? Math.max(0, (nextMap.drops[0] ?? 0) - 5) : 0;
+      load(nextMap, startAt);
       play();
       pause.disabled = false;
       buttons[index]?.setAttribute('aria-pressed', 'true');
@@ -286,7 +288,7 @@
       if (request !== pending) return;
       message.textContent = error.message;
       pause.textContent = 'Resume';
-      pause.disabled = !context || !map;
+      pause.disabled = !map?.audioBuffer;
     }
   }
   buttons.forEach((button, index) => button.addEventListener('click', () => choose(index)));
@@ -299,7 +301,7 @@
     const request = pending;
     await context.resume();
     if (request !== pending || playing) return;
-    if (elapsed >= map.duration) load(map);
+    if (elapsed >= map.duration) load(map, cue);
     play();
     canvas.focus({ preventScroll: true });
   });

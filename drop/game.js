@@ -77,19 +77,20 @@
       canvas.addEventListener(type, () => { pointer = undefined; });
     }
 
-    function load(nextMap, nextClock) {
+    function load(nextMap, nextClock, startAt = 0) {
       map = nextMap;
       clock = nextClock;
       gates = [];
       const kicks = map.onsets.filter(hit => hit.band === 'kick' && hit.strength >= 0.35);
       for (const hit of kicks) {
-        if (hit.t < 2 || hit.t > map.duration - 0.4 || hit.t - (gates.at(-1)?.t ?? -2) < 0.52) continue;
+        if (hit.t < startAt + 2 || hit.t > map.duration - 0.4 || hit.t - (gates.at(-1)?.t ?? -2) < 0.52) continue;
         if (map.drops.some(drop => Math.abs(drop - hit.t) < 0.85)) continue;
         const index = gates.length;
         const open = (index + Math.floor(sample(map.bright, hit.t) * 8)) % 3;
         gates.push({ t: hit.t, open, resolved: false });
       }
-      previous = lane = drift = score = hits = 0;
+      previous = startAt;
+      lane = drift = score = hits = 0;
       end = false;
       draw();
     }
