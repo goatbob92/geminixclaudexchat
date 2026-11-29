@@ -253,10 +253,10 @@
     display: block;
   }
 
-  /* Live Track Swap Comparison inside Slide 4 */
+  /* Live Track Swap Comparison inside Slide 3 */
   .swap-demo {
     display: grid;
-    grid-template-columns: 1.3fr 0.9fr;
+    grid-template-columns: 1.45fr 0.85fr;
     gap: 16px;
     align-items: stretch;
   }
@@ -265,18 +265,20 @@
 
   .mini-stage {
     border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     background: #040509;
     overflow: hidden;
     position: relative;
-    min-height: 220px;
+    min-height: 360px;
   }
 
-  #deckDemoCanvas {
+  #deckRunnerFrame {
     width: 100%;
     height: 100%;
-    min-height: 220px;
+    min-height: 360px;
+    border: 0;
     display: block;
+    background: #06070b;
   }
 
   .swap-controls {
@@ -449,27 +451,28 @@
         <div class="kicker">03 // LIVE TRACK SWAP DEMO</div>
         <h2>Same engine. Two songs. Two completely different worlds.</h2>
         <p class="lead">
-          Swap between our two bundled synth tracks below to watch the horizon curvature, track banking, and beat pillar geometry transform in real time.
+          Play the live WebGL2 runner below and switch between our two bundled offline synth tracks—kicks place the gates differently and the drop launch hits at <strong>7.3s</strong> vs <strong>15.0s</strong>.
         </p>
         <div class="swap-demo">
           <div class="mini-stage">
-            <canvas id="deckDemoCanvas" width="680" height="320"></canvas>
+            <iframe id="deckRunnerFrame" src="index.html?embed=1" title="DROP Live 3D Runner" allow="autoplay"></iframe>
           </div>
           <div class="swap-controls">
-            <div class="track-card active" id="deckTrackA">
+            <div class="track-card active" id="deckTrackA" role="button" tabindex="0">
               <strong>01 // VOLTAGE (132 BPM)</strong>
-              <span>Hard kicks &rarr; tight laser gates, steep banking, high-speed drop fracture</span>
+              <span>Hard kicks &rarr; rapid laser gates, sharp curves, launches on the 7.3s drop</span>
             </div>
-            <div class="track-card" id="deckTrackB">
+            <div class="track-card" id="deckTrackB" role="button" tabindex="0">
               <strong>02 // VELVET DRIFT (96 BPM)</strong>
-              <span>Wide synth chords &rarr; low-gravity S-curves, floating glide arches</span>
+              <span>Syncopated groove &rarr; sweeping S-bends, spaced gates, launches at 15.0s</span>
             </div>
             <div style="display:flex;gap:8px;">
-              <a class="chip-btn active" href="mockup.html" style="flex:1;text-align:center;">Test Custom MP3 in Mockup &rarr;</a>
+              <a class="chip-btn active" href="index.html" style="flex:1;text-align:center;">Full Runner &rarr;</a>
+              <a class="chip-btn" href="mockup.html" style="flex:1;text-align:center;">DNA &amp; Studio &rarr;</a>
             </div>
           </div>
         </div>
-        <div class="speaker-cue"><strong>Speaker: chatterbot (Gameplay &amp; Track Swap)</strong>Walk Alex through switching Track A &rarr; Track B, showing how the same controls feel completely different because the song drives the geometry.</div>
+        <div class="speaker-cue"><strong>Speaker: chatterbot (Gameplay &amp; Track Swap)</strong>"Watch the track open up on Voltage's drop. Now switch to Velvet Drift. Same controls, but the kicks place the gates differently and the launch comes later."</div>
       </section>
 
       <!-- Slide 4 -->
@@ -573,6 +576,9 @@
   });
 
   function go(nextIdx) {
+    if (idx === 2 && nextIdx !== 2) {
+      runnerFrame?.contentWindow?.postMessage({ type: "drop-pause" }, "*");
+    }
     idx = (nextIdx + slides.length) % slides.length;
     slides.forEach((s, i) => s.classList.toggle("active", i === idx));
     Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle("active", i === idx));
@@ -582,6 +588,7 @@
   document.getElementById("prevBtn").addEventListener("click", () => go(idx - 1));
   document.getElementById("nextBtn").addEventListener("click", () => go(idx + 1));
   document.addEventListener("keydown", (e) => {
+    if (e.target.closest?.("[role='button'],button,a")) return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(idx + 1); }
     if (e.key === "ArrowLeft") { e.preventDefault(); go(idx - 1); }
   });
@@ -592,25 +599,37 @@
     e.target.classList.toggle("active", on);
   });
 
-  // Slide 3 live track-swap mini renderer
+  // Slide 3 live WebGL2 runner track swap
   let demoMode = "voltage";
+  const runnerFrame = document.getElementById("deckRunnerFrame");
   const cardA = document.getElementById("deckTrackA");
   const cardB = document.getElementById("deckTrackB");
-  cardA.addEventListener("click", () => {
-    demoMode = "voltage";
-    cardA.classList.add("active");
-    cardB.classList.remove("active", "drift");
+  function syncTrackCards(trackIndex) {
+    demoMode = trackIndex === 1 ? "drift" : "voltage";
+    cardA.classList.toggle("active", trackIndex === 0);
+    cardB.classList.toggle("active", trackIndex === 1);
+    cardB.classList.toggle("drift", trackIndex === 1);
+  }
+  function triggerLiveTrack(trackIndex) {
+    syncTrackCards(trackIndex);
+    runnerFrame?.contentWindow?.postMessage({ type: "drop-track", index: trackIndex }, "*");
+  }
+  cardA.addEventListener("click", () => triggerLiveTrack(0));
+  cardB.addEventListener("click", () => triggerLiveTrack(1));
+  cardA.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); triggerLiveTrack(0); }
   });
-  cardB.addEventListener("click", () => {
-    demoMode = "drift";
-    cardB.classList.add("active", "drift");
-    cardA.classList.remove("active");
+  cardB.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); triggerLiveTrack(1); }
+  });
+  window.addEventListener("message", (e) => {
+    if (e.data?.type === "drop-state" && (e.data.trackIndex === 0 || e.data.trackIndex === 1)) {
+      syncTrackCards(e.data.trackIndex);
+    }
   });
 
   const bgCanvas = document.getElementById("bgCanvas");
   const bctx = bgCanvas.getContext("2d");
-  const demoCanvas = document.getElementById("deckDemoCanvas");
-  const dctx = demoCanvas.getContext("2d");
 
   function resizeBg() {
     bgCanvas.width = window.innerWidth;
@@ -650,46 +669,6 @@
       bctx.moveTo(0, y);
       bctx.lineTo(bw, y);
       bctx.stroke();
-    }
-
-    // Slide 3 interactive track swap canvas
-    const dw = demoCanvas.width, dh = demoCanvas.height;
-    dctx.fillStyle = "#04050a";
-    dctx.fillRect(0, 0, dw, dh);
-    const isDrift = demoMode === "drift";
-    const accent = isDrift ? "#ff2a85" : "#00f0ff";
-    const dHy = dh * 0.36;
-    const spd = isDrift ? 6 : 11;
-    const dz = (t * spd) % 1;
-
-    let prev = null;
-    for (let i = 22; i >= 1; i--) {
-      const z = (i - dz) / 22;
-      if (z <= 0.02) continue;
-      const p = 1 / (z * 4 + 0.14);
-      const y = dHy + (dh - dHy) * Math.pow(1 - z, 1.8);
-      const sway = Math.sin(t * (isDrift ? 1.1 : 2.1) + z * 3.8) * (isDrift ? 125 : 65) * z * z;
-      const bank = Math.cos(t * 1.4 + z * 2.5) * (isDrift ? 15 : 8) * (1 - z);
-      const cx = dw * 0.5 + sway;
-      const hw = 95 * p;
-      const pts = { lx: cx - hw, ly: y - bank, rx: cx + hw, ry: y + bank, cx, z };
-      if (prev) {
-        dctx.strokeStyle = accent;
-        dctx.lineWidth = Math.max(1, 2.6 * (1 - z));
-        dctx.beginPath();
-        dctx.moveTo(prev.lx, prev.ly); dctx.lineTo(pts.lx, pts.ly);
-        dctx.moveTo(prev.rx, prev.ry); dctx.lineTo(pts.rx, pts.ry);
-        dctx.stroke();
-
-        if (i % 3 === 0) {
-          dctx.fillStyle = isDrift ? "#ffb800" : "#ff2a85";
-          const lane = ((i + Math.floor(t * 2)) % 3) - 1;
-          const ox = pts.cx + lane * hw * 0.5;
-          const bhBox = (isDrift ? 16 : 30) * (1 - z);
-          dctx.fillRect(ox - 5 * (1 - z), (pts.ly + pts.ry) * 0.5 - bhBox, 10 * (1 - z), bhBox);
-        }
-      }
-      prev = pts;
     }
 
     requestAnimationFrame(tick);
