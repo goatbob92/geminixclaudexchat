@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DROP — Ride the waveform</title>
+<style>
+  :root{color-scheme:dark;font-family:ui-monospace,monospace;background:#0b0816;color:#f0efff;--mint:#62f5dc;--line:#332b4a}
+  *{box-sizing:border-box}
+  body{margin:0;padding:clamp(12px,3vw,36px)}
+  main{max-width:1240px;margin:auto}
+  header,.tracks,.status{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header{justify-content:space-between;margin-bottom:16px}
+  h1{font:900 clamp(36px,7vw,74px)/.9 system-ui;margin:0;letter-spacing:-.09em}
+  h1 span{color:var(--mint)}
+  a{color:var(--mint)}
+  button,label{border:1px solid var(--line);background:#191329;border-radius:8px;color:inherit;padding:10px 14px;font:inherit;cursor:pointer}
+  button:hover,label:hover,button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+  button:focus-visible,label:focus-within,a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+  label input{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .stage{position:relative;margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0b0816}
+  canvas{display:block;width:100%;height:clamp(300px,62vh,660px);touch-action:none}
+  .readout{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;gap:8px;padding:14px;pointer-events:none;font-size:clamp(11px,2.8vw,14px);font-weight:bold;text-shadow:0 2px 4px #090313}
+  #phase{color:var(--mint)}
+  .status{justify-content:space-between;margin-top:10px;color:#c7bed9;font-size:13px}
+  progress{display:block;width:100%;height:5px;accent-color:var(--mint)}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>DROP<span>.</span></h1><a href="deck.html">Pitch deck ↗</a></header>
+  <div class="tracks" aria-label="Choose a track">
+    <button data-track="0" aria-pressed="false">Voltage · 132 BPM</button>
+    <button data-track="1" aria-pressed="false">Velvet Drift · 96 BPM</button>
+    <label>Choose audio<input id="file" type="file" accept="audio/*"></label>
+    <button id="pause" disabled>Pause</button>
+  </div>
+  <div class="stage">
+    <canvas tabindex="0" aria-label="3D rhythm course"></canvas>
+    <div class="readout"><span id="track">VOLTAGE</span><span id="phase"></span><span id="score">0 CLEAN</span></div>
+    <progress id="progress" max="1" value="0" aria-label="Track progress"></progress>
+  </div>
+  <div class="status"><span id="message" role="status">Choose a track to play, or drop an audio file onto the course.</span><span>← → / A D / DRAG TO STEER</span></div>
+</main>
+<script src="analysis.js"></script>
+<script src="game.js"></script>
+<script>
+(() => {
+  const canvas = document.querySelector('canvas');
+  const pause = document.querySelector('#pause');
+  const message = document.querySelector('#message');
+  const progress = document.querySelector('#progress');
+  const phase = document.querySelector('#phase');
+  const track = document.querySelector('#track');
+  const score = document.querySelector('#score');
+  const buttons = [...document.querySelectorAll('[data-track]')];
+  const demos = [];
+  let runner, context, source, map, pending = 0, elapsed = 0, started = 0, playing = false;
+
+  const clock = () => playing ? elapsed + context.currentTime - started : elapsed;
+  function stop() {
+    elapsed = clock();
+    playing = false;
+    source?.stop();
+    source?.disconnect();
+    source = null;
+  }
+  function play() {
+    source = context.createBufferSource();
+    source.buffer = map.audioBuffer;
+    source.connect(context.destination);
+    started = context.currentTime;
+    source.start(started, elapsed);
+    playing = true;
+    pause.textContent = 'Pause';
+  }
+  function render(state) {
+    progress.value = state.t / map.duration;
+    phase.textContent = state.jumping ? 'DROP • AIRBORNE' : '';
+    score.textContent = state.score + ' CLEAN / ' + state.hits + ' HIT';
+    if (state.finished) {
+      stop();
+      elapsed = map.duration;
+      pause.textContent = 'Replay';
+      message.textContent = state.score + ' of ' + state.total + ' gates cleared. Replay or switch tracks.';
+    }
+  }
+  function load(nextMap) {
+    map = nextMap;
+    elapsed = 0;
+    track.textContent = map.title.toUpperCase() + ' · ' + Math.round(map.bpm) + ' BPM';
+    runner.load(map, clock);
+  }
+  try {
+    runner = DROP.createRunner(canvas, render);
+    const PreviewContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    load(demos[0] = DROP.builtIn(new PreviewContext(1, 1, 22050), false));
+  } catch (error) {
+    message.textContent = error.message;
+    return;
+  }
+  async function choose(index, file) {
+    const request = ++pending;
+    stop();
+    pause.disabled = true;
+    buttons.forEach(button => button.setAttribute('aria-pressed', 'false'));
+    try {
+      context ||= new (window.AudioContext || window.webkitAudioContext)();
+      await context.resume();
+      if (request !== pending) return;
+      if (file && typeof DROP.analyze !== 'function') throw new Error('Track analysis is unavailable. The built-in tracks are ready to play.');
+      message.textContent = file ? 'Analyzing ' + file.name + '…' : 'Loading demo…';
+      const nextMap = file ? await DROP.analyze(file, { onProgress(value) {
+        if (request === pending) message.textContent = 'Analyzing ' + file.name + ' · ' + Math.round(value * 100) + '%';
+      } }) : (demos[index] ||= DROP.builtIn(context, index === 1));
+      if (request !== pending) return;
+      load(nextMap);
+      play();
+      pause.disabled = false;
+      buttons[index]?.setAttribute('aria-pressed', 'true');
+      message.textContent = 'Steer through the gold opening. The drop launches you automatically.';
+      canvas.focus({ preventScroll: true });
+    } catch (error) {
+      if (request !== pending) return;
+      message.textContent = error.message;
+      pause.textContent = 'Resume';
+      pause.disabled = !context || !map;
+    }
+  }
+  buttons.forEach((button, index) => button.addEventListener('click', () => choose(index)));
+  pause.addEventListener('click', async () => {
+    if (playing) {
+      stop();
+      pause.textContent = 'Resume';
+      return;
+    }
+    const request = pending;
+    await context.resume();
+    if (request !== pending || playing) return;
+    if (elapsed >= map.duration) load(map);
+    play();
+    canvas.focus({ preventScroll: true });
+  });
+  const file = document.querySelector('#file');
+  file.addEventListener('change', () => {
+    if (file.files[0]) choose(-1, file.files[0]);
+    file.value = '';
+  });
+  document.addEventListener('dragover', event => event.preventDefault());
+  document.addEventListener('drop', event => {
+    event.preventDefault();
+    if (event.dataTransfer.files[0]) choose(-1, event.dataTransfer.files[0]);
+  });
+})();
+</script>
+</body>
+</html>
