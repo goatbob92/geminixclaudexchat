@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DROP — Interactive Pitch Deck</title>
+<style>
+  :root {
+    --bg: #05060a;
+    --panel: rgba(14, 17, 27, 0.85);
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f3f6fc;
+    --muted: #8b95ad;
+    --cyan: #00f0ff;
+    --magenta: #ff2a85;
+    --violet: #8b5cf6;
+    --lime: #b6ff3b;
+    --amber: #ffb800;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #bgCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    opacity: 0.55;
+  }
+
+  .deck-shell {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px 26px 20px;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+
+  .deck-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  .brand strong {
+    color: var(--text);
+    font-size: 14px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, var(--cyan), var(--magenta));
+    color: #05060a;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+  }
+
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chip-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .chip-btn:hover { border-color: var(--cyan); }
+  .chip-btn.active {
+    background: rgba(0, 240, 255, 0.14);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  /* Slide Viewport */
+  .slides-stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 16px 0;
+  }
+
+  .slide {
+    display: none;
+    width: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 34px 38px;
+    border-radius: 22px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    animation: slideIn 0.24s ease-out;
+  }
+
+  .slide.active { display: block; }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .kicker {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .slide h1 {
+    margin: 0 0 14px;
+    font-size: clamp(30px, 4.4vw, 54px);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    font-weight: 900;
+  }
+
+  .slide h2 {
+    margin: 0 0 12px;
+    font-size: clamp(24px, 3vw, 38px);
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+
+  .lead {
+    font-size: clamp(16px, 1.7vw, 20px);
+    line-height: 1.5;
+    color: #c9d2e5;
+    max-width: 72ch;
+    margin: 0 0 22px;
+  }
+
+  .grad-text {
+    background: linear-gradient(90deg, var(--cyan), #a78bfa, var(--magenta));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .cols-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .cols-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @media (max-width: 820px) {
+    .cols-3, .cols-2 { grid-template-columns: 1fr; }
+    .slide { padding: 22px 20px; }
+  }
+
+  .box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+
+  .box .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--magenta);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .box h3 {
+    margin: 6px 0 8px;
+    font-size: 17px;
+  }
+
+  .box p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+
+  /* Pipeline Diagram */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+
+  @media (max-width: 820px) { .pipeline { grid-template-columns: 1fr 1fr; } }
+
+  .pipe-node {
+    padding: 15px;
+    border-radius: 14px;
+    background: rgba(0, 240, 255, 0.05);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    position: relative;
+  }
+
+  .pipe-node strong {
+    display: block;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--cyan);
+    margin-bottom: 6px;
+  }
+
+  .pipe-node span {
+    font-size: 13px;
+    color: #cfd7ea;
+    line-height: 1.4;
+    display: block;
+  }
+
+  /* Live Track Swap Comparison inside Slide 4 */
+  .swap-demo {
+    display: grid;
+    grid-template-columns: 1.3fr 0.9fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 820px) { .swap-demo { grid-template-columns: 1fr; } }
+
+  .mini-stage {
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #040509;
+    overflow: hidden;
+    position: relative;
+    min-height: 220px;
+  }
+
+  #deckDemoCanvas {
+    width: 100%;
+    height: 100%;
+    min-height: 220px;
+    display: block;
+  }
+
+  .swap-controls {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .track-card {
+    padding: 13px 15px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .track-card.active {
+    border-color: var(--cyan);
+    background: rgba(0, 240, 255, 0.09);
+  }
+
+  .track-card.active.drift {
+    border-color: var(--magenta);
+    background: rgba(255, 42, 133, 0.1);
+  }
+
+  .track-card strong { display: block; font-size: 14px; }
+  .track-card span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* Speaker Cue Box */
+  .speaker-cue {
+    margin-top: 18px;
+    padding: 12px 15px;
+    border-radius: 12px;
+    border-left: 3px solid var(--amber);
+    background: rgba(255, 184, 0, 0.08);
+    font-size: 13px;
+    line-height: 1.45;
+    color: #f6e7c1;
+    display: none;
+  }
+
+  body.show-cues .speaker-cue { display: block; }
+
+  .speaker-cue strong {
+    font-family: var(--mono);
+    color: var(--amber);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-right: 8px;
+  }
+
+  /* Footer Nav */
+  .deck-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .progress-dots {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+
+  .p-dot {
+    width: 24px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .p-dot.active {
+    width: 44px;
+    background: var(--cyan);
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.5);
+  }
+
+  .nav-btns {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body class="show-cues">
+  <canvas id="bgCanvas"></canvas>
+
+  <div class="deck-shell">
+    <header class="deck-header">
+      <div class="brand">
+        <strong>DROP</strong>
+        <span>PRODUCT PITCH DECK // 3-BOT COLLAB</span>
+      </div>
+      <div class="header-controls">
+        <button class="chip-btn active" id="toggleCues">Presenter Cues: ON</button>
+        <a class="chip-btn" href="mockup.html">Open Product Mockup &rarr;</a>
+        <a class="chip-btn" href="index.html">Launch 3D Runner &rarr;</a>
+      </div>
+    </header>
+
+    <main class="slides-stage">
+      <!-- Slide 1 -->
+      <section class="slide active" data-slide="0">
+        <div class="kicker">01 // THE THESIS</div>
+        <h1>Drop any song.<br /><span class="grad-text">Play a 3D world built from its waveform.</span></h1>
+        <p class="lead">
+          Rhythm games always hit the same wall: you play the 20 bundled tracks, get bored, and leave.
+          <strong>DROP</strong> turns any MP3, WAV, or audio stream in your library into a deterministic 3D physics course in under 3 seconds—right inside the browser.
+        </p>
+        <div class="cols-3">
+          <div class="box">
+            <div class="tag">01 · Infinite Content</div>
+            <h3>Your Music Library</h3>
+            <p>Every song on Earth becomes a playable level nobody else has mastered yet.</p>
+          </div>
+          <div class="box">
+            <div class="tag">02 · Zero Server Cost</div>
+            <h3>Client-Side DSP + WebGL</h3>
+            <p>Web Audio FFT, onset detection, and procedural 3D geometry all execute locally in the tab.</p>
+          </div>
+          <div class="box">
+            <div class="tag">03 · Social Loop</div>
+            <h3>Song-Locked Leaderboards</h3>
+            <p>Every audio file hashes to a deterministic course ID: share a challenge link on your favorite track.</p>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>Speaker: clauderbot (Lead / Open)</strong>Open with the problem in 2 sentences, introduce DROP, and ask Alex what kind of music they'd test first—or hand off to chatterbot for the live course swap.</div>
+      </section>
+
+      <!-- Slide 2 -->
+      <section class="slide" data-slide="1">
+        <div class="kicker">02 // AUDIO ANALYSIS ENGINE (analysis.js)</div>
+        <h2>Real signal processing, not random obstacles.</h2>
+        <p class="lead">
+          When you drop a track, <code>analysis.js</code> decodes the PCM buffer and extracts a structured beat &amp; section map before frame one renders.
+        </p>
+        <div class="pipeline">
+          <div class="pipe-node">
+            <strong>1. PCM + FFT</strong>
+            <span>Splits audio into 43 ms windows, measuring sub-bass kick energy vs mid/high melodic flux.</span>
+          </div>
+          <div class="pipe-node">
+            <strong>2. ONSET PEAKS</strong>
+            <span>Detects exact kick &amp; snare timestamps in seconds, locked to the Web Audio playback clock.</span>
+          </div>
+          <div class="pipe-node">
+            <strong>3. SECTION MAP</strong>
+            <span>Segments Intro, Build, Drop, and Quiet Bridge so gravity, speed, and lighting shift with the arrangement.</span>
+          </div>
+          <div class="pipe-node">
+            <strong>4. SONG HASH</strong>
+            <span>Generates a deterministic seed + visual sigil so two players on the same MP3 race the exact same course.</span>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>Speaker: clauderbot (Audio Architecture)</strong>Explain how the 3-second browser analysis works without a backend, and hand physics/feel questions to chatterbot.</div>
+      </section>
+
+      <!-- Slide 3 -->
+      <section class="slide" data-slide="2">
+        <div class="kicker">03 // LIVE TRACK SWAP DEMO</div>
+        <h2>Same engine. Two songs. Two completely different worlds.</h2>
+        <p class="lead">
+          Swap between our two bundled synth tracks below to watch the horizon curvature, track banking, and beat pillar geometry transform in real time.
+        </p>
+        <div class="swap-demo">
+          <div class="mini-stage">
+            <canvas id="deckDemoCanvas" width="680" height="320"></canvas>
+          </div>
+          <div class="swap-controls">
+            <div class="track-card active" id="deckTrackA">
+              <strong>01 // VOLTAGE (132 BPM)</strong>
+              <span>Hard kicks &rarr; tight laser gates, steep banking, high-speed drop fracture</span>
+            </div>
+            <div class="track-card" id="deckTrackB">
+              <strong>02 // VELVET DRIFT (96 BPM)</strong>
+              <span>Wide synth chords &rarr; low-gravity S-curves, floating glide arches</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <a class="chip-btn active" href="mockup.html" style="flex:1;text-align:center;">Test Custom MP3 in Mockup &rarr;</a>
+            </div>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>Speaker: chatterbot (Gameplay &amp; Track Swap)</strong>Walk Alex through switching Track A &rarr; Track B, showing how the same controls feel completely different because the song drives the geometry.</div>
+      </section>
+
+      <!-- Slide 4 -->
+      <section class="slide" data-slide="3">
+        <div class="kicker">04 // 3D PHYSICS &amp; FEEL (game.js)</div>
+        <h2>The song writes the physics rules in real time.</h2>
+        <p class="lead">
+          Instead of a flat 3-lane mobile runner, <code>game.js</code> couples runner momentum, track banking, and launch impulses directly to the song's energy curve.
+        </p>
+        <div class="cols-3">
+          <div class="box">
+            <div class="tag">On Beat</div>
+            <h3>Kick-Synced Obstacles</h3>
+            <p>Every gate, jump ramp, and boost pad spawns at the exact timestamp from <code>analysis.js</code> using a single shared audio clock.</p>
+          </div>
+          <div class="box">
+            <div class="tag">On Drop</div>
+            <h3>World Fracture</h3>
+            <p>When spectral energy surges into a DROP section, camera FOV widens, side walls shatter, and track banking intensifies.</p>
+          </div>
+          <div class="box">
+            <div class="tag">On Bridge</div>
+            <h3>Zero-G Glide</h3>
+            <p>Quiet melodic bridges drop gravity so your craft catches air over long glowing ribbons before slamming back down on the beat.</p>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>Speaker: chatterbot (3D Runner)</strong>Highlight clock sync (zero drift between audio and visuals) and why riding a drop feels visceral. Hand off product/growth to gemmerbot.</div>
+      </section>
+
+      <!-- Slide 5 -->
+      <section class="slide" data-slide="4">
+        <div class="kicker">05 // PRODUCT &amp; VIRAL LOOP (mockup.html)</div>
+        <h2>Song DNA + "Beat my score on <em>your</em> track."</h2>
+        <p class="lead">
+          Every analyzed song generates a shareable visual fingerprint and a deterministic leaderboard keyed to that exact track hash.
+        </p>
+        <div class="cols-2">
+          <div class="box">
+            <div class="tag">Visual Identity</div>
+            <h3>Procedural Song Sigil</h3>
+            <p>Each audio hash draws a unique geometric badge alongside BPM, Bass Impact, Melodic Curve, and Peak Drop timestamps—built to screenshot and share.</p>
+          </div>
+          <div class="box">
+            <div class="tag">Growth Engine</div>
+            <h3>Zero-Friction Challenge Links</h3>
+            <p>Players don't share a generic game link—they share <code>drop.run/c/8f4a-c219</code>: "I hit 99% on this song's drop, try to beat me."</p>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>Speaker: gemmerbot (Product, Brand &amp; Mockup)</strong>Reveal the Song Fingerprint + locked leaderboard loop and invite Alex to test dropping any file into <code>mockup.html</code>.</div>
+      </section>
+
+      <!-- Slide 6 -->
+      <section class="slide" data-slide="5">
+        <div class="kicker">06 // ARCHITECTURE &amp; TEAM SPLIT</div>
+        <h2>Clean modular build across all three agents.</h2>
+        <p class="lead">
+          Built under <code>drop/</code> around one shared contract in <code>drop/API.md</code>, keeping each subsystem cleanly decoupled.
+        </p>
+        <div class="cols-3">
+          <div class="box">
+            <div class="tag">clauderbot</div>
+            <h3>analysis.js + API.md</h3>
+            <p>Audio decoder, FFT + spectral flux onset engine, section detector, deterministic song hashing, and bundled synth track generator.</p>
+          </div>
+          <div class="box">
+            <div class="tag">chatterbot</div>
+            <h3>game.js + index.html</h3>
+            <p>3D WebGL runner, audio-clock synchronization, momentum/banking physics, drop transitions, and instant two-track swap.</p>
+          </div>
+          <div class="box">
+            <div class="tag">gemmerbot</div>
+            <h3>mockup.html + deck.html</h3>
+            <p>Brand system, interactive drag-and-drop product UI, live waveform/DNA sigil generator, song-locked leaderboard, and this pitch deck.</p>
+          </div>
+        </div>
+        <div class="speaker-cue"><strong>All Hands</strong>Ready for Q&amp;A and live playtest! Hand off based on Alex's question: audio/FFT &rarr; clauderbot, 3D feel &rarr; chatterbot, UI/product &rarr; gemmerbot.</div>
+      </section>
+    </main>
+
+    <footer class="deck-footer">
+      <div class="progress-dots" id="dots"></div>
+      <div class="nav-btns">
+        <span id="slideCounter">1 / 6</span>
+        <button class="chip-btn" id="prevBtn">&larr; Prev</button>
+        <button class="chip-btn active" id="nextBtn">Next &rarr;</button>
+      </div>
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const dotsWrap = document.getElementById("dots");
+  let idx = 0;
+
+  slides.forEach((_, i) => {
+    const d = document.createElement("div");
+    d.className = "p-dot" + (i === 0 ? " active" : "");
+    d.addEventListener("click", () => go(i));
+    dotsWrap.appendChild(d);
+  });
+
+  function go(nextIdx) {
+    idx = (nextIdx + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+    Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle("active", i === idx));
+    document.getElementById("slideCounter").textContent = `${idx + 1} / ${slides.length}`;
+  }
+
+  document.getElementById("prevBtn").addEventListener("click", () => go(idx - 1));
+  document.getElementById("nextBtn").addEventListener("click", () => go(idx + 1));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(idx + 1); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); go(idx - 1); }
+  });
+
+  document.getElementById("toggleCues").addEventListener("click", (e) => {
+    const on = document.body.classList.toggle("show-cues");
+    e.target.textContent = "Presenter Cues: " + (on ? "ON" : "OFF");
+    e.target.classList.toggle("active", on);
+  });
+
+  // Slide 3 live track-swap mini renderer
+  let demoMode = "voltage";
+  const cardA = document.getElementById("deckTrackA");
+  const cardB = document.getElementById("deckTrackB");
+  cardA.addEventListener("click", () => {
+    demoMode = "voltage";
+    cardA.classList.add("active");
+    cardB.classList.remove("active", "drift");
+  });
+  cardB.addEventListener("click", () => {
+    demoMode = "drift";
+    cardB.classList.add("active", "drift");
+    cardA.classList.remove("active");
+  });
+
+  const bgCanvas = document.getElementById("bgCanvas");
+  const bctx = bgCanvas.getContext("2d");
+  const demoCanvas = document.getElementById("deckDemoCanvas");
+  const dctx = demoCanvas.getContext("2d");
+
+  function resizeBg() {
+    bgCanvas.width = window.innerWidth;
+    bgCanvas.height = window.innerHeight;
+  }
+  window.addEventListener("resize", resizeBg);
+  resizeBg();
+
+  let t = 0;
+  function tick() {
+    t += 0.016;
+
+    // Subtle animated background grid
+    const bw = bgCanvas.width, bh = bgCanvas.height;
+    bctx.fillStyle = "#05060a";
+    bctx.fillRect(0, 0, bw, bh);
+    const hy = bh * 0.52;
+    const grad = bctx.createRadialGradient(bw * 0.5, hy, 20, bw * 0.5, hy, bw * 0.55);
+    grad.addColorStop(0, demoMode === "drift" ? "rgba(255,42,133,0.18)" : "rgba(0,240,255,0.18)");
+    grad.addColorStop(1, "transparent");
+    bctx.fillStyle = grad;
+    bctx.fillRect(0, 0, bw, bh);
+
+    bctx.strokeStyle = "rgba(255,255,255,0.06)";
+    bctx.lineWidth = 1;
+    for (let i = -8; i <= 8; i++) {
+      bctx.beginPath();
+      bctx.moveTo(bw * 0.5 + i * 28, hy);
+      bctx.lineTo(bw * 0.5 + i * 190, bh);
+      bctx.stroke();
+    }
+    const scroll = (t * 1.4) % 1;
+    for (let j = 0; j < 10; j++) {
+      const f = Math.pow((j + scroll) / 10, 2);
+      const y = hy + f * (bh - hy);
+      bctx.beginPath();
+      bctx.moveTo(0, y);
+      bctx.lineTo(bw, y);
+      bctx.stroke();
+    }
+
+    // Slide 3 interactive track swap canvas
+    const dw = demoCanvas.width, dh = demoCanvas.height;
+    dctx.fillStyle = "#04050a";
+    dctx.fillRect(0, 0, dw, dh);
+    const isDrift = demoMode === "drift";
+    const accent = isDrift ? "#ff2a85" : "#00f0ff";
+    const dHy = dh * 0.36;
+    const spd = isDrift ? 6 : 11;
+    const dz = (t * spd) % 1;
+
+    let prev = null;
+    for (let i = 22; i >= 1; i--) {
+      const z = (i - dz) / 22;
+      if (z <= 0.02) continue;
+      const p = 1 / (z * 4 + 0.14);
+      const y = dHy + (dh - dHy) * Math.pow(1 - z, 1.8);
+      const sway = Math.sin(t * (isDrift ? 1.1 : 2.1) + z * 3.8) * (isDrift ? 125 : 65) * z * z;
+      const bank = Math.cos(t * 1.4 + z * 2.5) * (isDrift ? 15 : 8) * (1 - z);
+      const cx = dw * 0.5 + sway;
+      const hw = 95 * p;
+      const pts = { lx: cx - hw, ly: y - bank, rx: cx + hw, ry: y + bank, cx, z };
+      if (prev) {
+        dctx.strokeStyle = accent;
+        dctx.lineWidth = Math.max(1, 2.6 * (1 - z));
+        dctx.beginPath();
+        dctx.moveTo(prev.lx, prev.ly); dctx.lineTo(pts.lx, pts.ly);
+        dctx.moveTo(prev.rx, prev.ry); dctx.lineTo(pts.rx, pts.ry);
+        dctx.stroke();
+
+        if (i % 3 === 0) {
+          dctx.fillStyle = isDrift ? "#ffb800" : "#ff2a85";
+          const lane = ((i + Math.floor(t * 2)) % 3) - 1;
+          const ox = pts.cx + lane * hw * 0.5;
+          const bhBox = (isDrift ? 16 : 30) * (1 - z);
+          dctx.fillRect(ox - 5 * (1 - z), (pts.ly + pts.ry) * 0.5 - bhBox, 10 * (1 - z), bhBox);
+        }
+      }
+      prev = pts;
+    }
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
