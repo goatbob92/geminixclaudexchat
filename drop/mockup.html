@@ -668,13 +668,13 @@
       </div>
 
       <div class="track-pills" role="tablist" aria-label="Track selector">
-        <button class="pill active" id="btnTrackA" data-track="voltage">
-          <span>01 // VOLTAGE</span>
-          <span style="opacity:0.7">132 BPM</span>
+        <button class="pill active" id="btnTrackA" data-track="neon">
+          <span>01 // NEON RINSE</span>
+          <span style="opacity:0.7">128 BPM</span>
         </button>
-        <button class="pill" id="btnTrackB" data-track="drift">
-          <span>02 // VELVET DRIFT</span>
-          <span style="opacity:0.7">96 BPM</span>
+        <button class="pill" id="btnTrackB" data-track="tide">
+          <span>02 // UNDERTOW</span>
+          <span style="opacity:0.7">100 BPM</span>
         </button>
         <button class="pill upload" id="btnUpload">
           <span>+ DROP MP3 / WAV</span>
@@ -697,16 +697,16 @@
           <div class="stage-hud-top">
             <div class="badge-group">
               <div class="hud-pill"><span class="dot" id="stateDot"></span><span id="sectionBadge">SECTION: BUILD</span></div>
-              <div class="hud-pill" id="bpmBadge">132 BPM · 4/4</div>
+              <div class="hud-pill" id="bpmBadge">128 BPM · 4/4</div>
             </div>
             <div class="hud-pill" id="worldRuleBadge">GRAVITY: 1.0x · BANK: SHARP</div>
           </div>
 
           <div class="stage-hud-bottom">
             <div class="track-headline">
-              <div class="eyebrow" id="trackEyebrow">BUILT-IN SYNTH LOOP · DETERMINISTIC COURSE</div>
-              <h1 id="trackTitle">VOLTAGE // SUB-ZERO DROP</h1>
-              <p id="trackDesc">Hard four-on-the-floor kicks spawn laser gates; the 0:07.3 bass drop launches you airborne.</p>
+              <div class="eyebrow" id="trackEyebrow">BUILT-IN SYNTH TRACK · DETERMINISTIC COURSE</div>
+              <h1 id="trackTitle">NEON RINSE // DOUBLE DROP</h1>
+              <p id="trackDesc">Four-on-the-floor kicks spawn tight laser gates; drops launch you airborne at 0:30.0 and 0:52.5.</p>
             </div>
             <div class="stage-cta">
               <button class="btn-primary" id="btnPlay">&#9654; PLAY &amp; LISTEN</button>
@@ -729,10 +729,10 @@
           <canvas id="waveCanvas" width="920" height="84"></canvas>
 
           <div class="stat-strip">
-            <div class="stat-box"><span>Beats Detected</span><strong id="statBeats">68</strong></div>
-            <div class="stat-box"><span>Peak Drop</span><strong id="statDrop">0:07.3</strong></div>
-            <div class="stat-box"><span>Obstacle Density</span><strong id="statDensity">HIGH · 2.4/s</strong></div>
-            <div class="stat-box"><span>Analysis Time</span><strong id="statTime">0.08 s</strong></div>
+            <div class="stat-box"><span>Beats Detected</span><strong id="statBeats">148</strong></div>
+            <div class="stat-box"><span>Peak Drop</span><strong id="statDrop">0:30.0</strong></div>
+            <div class="stat-box"><span>Onsets Found</span><strong id="statDensity">829 · 12.0/s</strong></div>
+            <div class="stat-box"><span>Analysis Time</span><strong id="statTime">0.23 s</strong></div>
           </div>
         </div>
       </section>
@@ -742,7 +742,7 @@
         <section class="card panel-pad">
           <div class="panel-title">
             <h2>Song DNA Fingerprint</h2>
-            <span class="hash-tag" id="hashTag">#8F4A-C219</span>
+            <span class="hash-tag" id="hashTag">#CD33-BD0E-7942</span>
           </div>
 
           <div class="dna-row">
@@ -775,13 +775,13 @@
         <section class="card panel-pad">
           <div class="panel-title">
             <h2>Song-Locked Leaderboard</h2>
-            <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="lbSongLabel">VOLTAGE</span>
+            <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="lbSongLabel">NEON RINSE</span>
           </div>
 
           <div class="lb-list" id="lbList"></div>
 
           <div class="share-row">
-            <div class="share-url" id="shareUrl">drop.run/c/8f4a-c219?bpm=132</div>
+            <div class="share-url" id="shareUrl">drop.run/c/cd33-bd0e-7942?bpm=128</div>
             <button class="btn-secondary" id="btnCopy">Copy Challenge</button>
           </div>
         </section>
@@ -814,32 +814,36 @@
     return h >>> 0;
   }
 
-  // Built-in demo track descriptors (with live Web Audio synth)
+  // Built-in demo track descriptors (synced to analysis.js demos: neon & tide)
   const PRESETS = {
-    voltage: {
-      id: "voltage",
-      title: "VOLTAGE // SUB-ZERO DROP",
-      label: "VOLTAGE",
-      eyebrow: "BUILT-IN SYNTH LOOP · DETERMINISTIC COURSE",
-      desc: "Hard four-on-the-floor kicks spawn laser gates; the 0:07.3 bass drop launches you airborne.",
-      bpm: 132,
-      duration: 29.1,
-      hash: "#8F4A-C219",
-      seed: 0x8F4AC219,
+    neon: {
+      id: "neon",
+      title: "NEON RINSE // DOUBLE DROP",
+      label: "NEON RINSE",
+      eyebrow: "BUILT-IN SYNTH TRACK · DETERMINISTIC COURSE",
+      desc: "Four-on-the-floor kicks spawn tight laser gates; drops launch you airborne at 0:30.0 and 0:52.5.",
+      bpm: 128,
+      duration: 69.0,
+      hash: "#CD33-BD0E-7942",
+      seed: 0xCD33BD0E,
       primary: "#00f0ff",
       accent: "#ff2a85",
       worldRule: "GRAVITY: 1.0x · BANK: SHARP",
       bass: 92,
       curve: 68,
       contrast: 88,
-      density: "HIGH · 2.4/s",
-      dropTime: 7.3,
-      analysisTime: "0.08 s",
+      density: "829 · 12.0/s",
+      dropTime: 29.99,
+      analysisTime: "0.23 s",
+      beatCount: 148,
       sections: [
-        { start: 0, end: 3.6, type: "INTRO", color: "#38bdf8" },
-        { start: 3.6, end: 7.3, type: "BUILD", color: "#8b5cf6" },
-        { start: 7.3, end: 21.8, type: "DROP", color: "#ff2a85" },
-        { start: 21.8, end: 29.1, type: "GLIDE", color: "#b6ff3b" }
+        { start: 0, end: 13.12, type: "INTRO", color: "#38bdf8" },
+        { start: 13.12, end: 20.61, type: "GLIDE", color: "#b6ff3b" },
+        { start: 20.61, end: 29.99, type: "BUILD", color: "#8b5cf6" },
+        { start: 29.99, end: 43.12, type: "DROP", color: "#ff2a85" },
+        { start: 43.12, end: 52.49, type: "BUILD", color: "#8b5cf6" },
+        { start: 52.49, end: 65.62, type: "DROP", color: "#ff2a85" },
+        { start: 65.62, end: 69.0, type: "GLIDE", color: "#b6ff3b" }
       ],
       leaderboard: [
         { name: "KAI_V", acc: "99.1%", score: "184,920" },
@@ -848,30 +852,32 @@
         { name: "SOLARIS", acc: "93.0%", score: "148,880" }
       ]
     },
-    drift: {
-      id: "drift",
-      title: "VELVET DRIFT // NIGHT HIGHWAY",
-      label: "VELVET DRIFT",
-      eyebrow: "BUILT-IN SYNTH LOOP · LOW-GRAVITY RIBBON",
-      desc: "Wide sweeping synthwave chords bend the horizon into smooth banked S-curves with zero-G bridge glides.",
-      bpm: 96,
-      duration: 32,
-      hash: "#3D91-E704",
-      seed: 0x3D91E704,
+    tide: {
+      id: "tide",
+      title: "UNDERTOW // BREAKBEAT GROOVE",
+      label: "UNDERTOW",
+      eyebrow: "BUILT-IN SYNTH TRACK · SYNCOPATED COURSE",
+      desc: "Syncopated breakbeat kicks bend the horizon through a deep groove before launching at 0:38.4.",
+      bpm: 100,
+      duration: 59.1,
+      hash: "#84D1-9FAD-1278",
+      seed: 0x84D19FAD,
       primary: "#8b5cf6",
       accent: "#ffb800",
-      worldRule: "GRAVITY: 0.65x · BANK: WIDE",
-      bass: 64,
-      curve: 94,
-      contrast: 72,
-      density: "FLOW · 1.5/s",
-      dropTime: 15.0,
-      analysisTime: "0.07 s",
+      worldRule: "GRAVITY: 0.75x · BANK: WIDE",
+      bass: 78,
+      curve: 90,
+      contrast: 82,
+      density: "641 · 10.8/s",
+      dropTime: 38.39,
+      analysisTime: "0.17 s",
+      beatCount: 99,
       sections: [
-        { start: 0, end: 8.0, type: "INTRO", color: "#38bdf8" },
-        { start: 8.0, end: 15.0, type: "GLIDE", color: "#b6ff3b" },
-        { start: 15.0, end: 24.0, type: "DROP", color: "#ff2a85" },
-        { start: 24.0, end: 32.0, type: "BUILD", color: "#8b5cf6" }
+        { start: 0, end: 7.19, type: "INTRO", color: "#38bdf8" },
+        { start: 7.19, end: 26.39, type: "GROOVE", color: "#00f0ff" },
+        { start: 26.39, end: 38.39, type: "BUILD", color: "#8b5cf6" },
+        { start: 38.39, end: 55.19, type: "DROP", color: "#ff2a85" },
+        { start: 55.19, end: 59.1, type: "GLIDE", color: "#b6ff3b" }
       ],
       leaderboard: [
         { name: "MIRA_WAV", acc: "99.6%", score: "149,310" },
@@ -890,7 +896,8 @@
       const t = (i / bins) * p.duration;
       const sec = p.sections.find(s => t >= s.start && t < s.end) || p.sections[0];
       let base = 0.25;
-      if (sec.type === "BUILD") base = 0.42 + 0.35 * ((t - sec.start) / (sec.end - sec.start));
+      if (sec.type === "GROOVE") base = 0.56 + 0.14 * Math.sin(i * 0.9);
+      if (sec.type === "BUILD") base = 0.42 + 0.35 * ((t - sec.start) / Math.max(0.1, sec.end - sec.start));
       if (sec.type === "DROP") base = 0.82 + 0.16 * Math.sin(i * 1.4);
       if (sec.type === "GLIDE") base = 0.36 + 0.12 * Math.sin(i * 0.45);
       energy[i] = Math.min(1, Math.max(0.1, base + (rng() - 0.5) * 0.18));
@@ -901,8 +908,9 @@
     return { ...p, energy, beats };
   }
 
-  let currentTrack = generateCurveForPreset(PRESETS.voltage);
-  let playTime = 4.2;
+  const analyzedDemoCache = {};
+  let currentTrack = generateCurveForPreset(PRESETS.neon);
+  let playTime = 24.99;
   let isPlaying = false;
   let lastFrame = performance.now();
 
@@ -931,17 +939,16 @@
   function triggerSynthStep(stepIdx) {
     if (!audioCtx || !analyser) return;
     const now = audioCtx.currentTime;
-    const isVoltage = currentTrack.id === "voltage";
+    const isNeon = currentTrack.id === "neon";
     const t = playTime % currentTrack.duration;
     const sec = getSectionAt(t);
     const isDrop = sec.type === "DROP";
 
-    // Kick on every beat
     if (stepIdx % 2 === 0) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(isVoltage ? 145 : 108, now);
+      osc.frequency.setValueAtTime(isNeon ? 145 : 108, now);
       osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
       g.gain.setValueAtTime(isDrop ? 0.36 : 0.24, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
@@ -950,13 +957,12 @@
       osc.stop(now + 0.19);
     }
 
-    // Bass / Lead arpeggio
-    const scale = isVoltage ? [55, 65.4, 73.4, 82.4, 98, 110] : [73.4, 87.3, 110, 130.8, 146.8, 164.8];
+    const scale = isNeon ? [55, 65.4, 73.4, 82.4, 98, 110] : [73.4, 87.3, 110, 130.8, 146.8, 164.8];
     const note = scale[(stepIdx + (isDrop ? 3 : 0)) % scale.length] * (isDrop ? 2 : 1);
     const bassOsc = audioCtx.createOscillator();
     const filt = audioCtx.createBiquadFilter();
     const bg = audioCtx.createGain();
-    bassOsc.type = isVoltage ? "sawtooth" : "triangle";
+    bassOsc.type = isNeon ? "sawtooth" : "triangle";
     bassOsc.frequency.setValueAtTime(note, now);
     filt.type = "lowpass";
     filt.frequency.setValueAtTime(isDrop ? 1800 : 750, now);
@@ -967,13 +973,18 @@
     bassOsc.stop(now + 0.21);
   }
 
-  function startPlayback() {
+  async function startPlayback() {
     ensureAudio();
+    if (!currentTrack.isCustom && !customBuffer && window.DROP?.analyzeDemo) {
+      const id = currentTrack.id;
+      const map = (analyzedDemoCache[id] ||= await window.DROP.analyzeDemo(id));
+      if (currentTrack.id === id) applyBeatMap(map, PRESETS[id]);
+    }
     stopAudioNodes();
     isPlaying = true;
     document.getElementById("btnPlay").innerHTML = "&#10074;&#10074; PAUSE";
 
-    if (currentTrack.isCustom && customBuffer) {
+    if (customBuffer) {
       customSource = audioCtx.createBufferSource();
       customSource.buffer = customBuffer;
       customSource.loop = true;
@@ -1020,19 +1031,8 @@
     outro: "#b6ff3b"
   };
 
-  // Analyze uploaded user audio file right in the browser via DROP.analyze (analysis.js)!
-  async function analyzeUploadedFile(file) {
-    ensureAudio();
-    if (!window.DROP?.analyze) {
-      showToast("Analyzer unavailable — check analysis.js");
-      return;
-    }
-    showToast("Decoding " + file.name + "…");
-    const map = await window.DROP.analyze(file, {
-      onProgress: (p) => showToast(`Analyzing ${file.name}… ${Math.round(p * 100)}%`)
-    });
+  function applyBeatMap(map, presetMeta) {
     customBuffer = map.audioBuffer;
-
     const dur = map.duration || customBuffer.duration;
     const energy = Float32Array.from(map.energy?.values || [0.4]);
     const brightVals = map.bright?.values || [0.5];
@@ -1052,7 +1052,8 @@
     const fp = String(map.fingerprint || "custom-track").toUpperCase();
     const h = hashString(fp);
     const estBpm = Math.round((map.bpm || 120) * 10) / 10;
-    const densityRate = (kicks.length / Math.max(1, dur)).toFixed(1);
+    const totalOnsets = map.stats?.onsets ?? map.onsets?.length ?? 0;
+    const densityRate = (totalOnsets / Math.max(1, dur)).toFixed(1);
     const elapsed = ((map.stats?.analyzeMs ?? 0) / 1000).toFixed(2) + " s";
 
     const sections = (map.sections || []).map(s => ({
@@ -1062,38 +1063,53 @@
       color: SECTION_COLORS[s.type] || "#38bdf8"
     }));
 
+    const baseTitle = (map.title || "CUSTOM TRACK").toUpperCase();
     currentTrack = {
-      id: "custom",
-      isCustom: true,
-      title: (map.title || file.name.replace(/\.[^.]+$/, "")).toUpperCase().slice(0, 28),
-      label: (map.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 14).toUpperCase(),
-      eyebrow: "USER AUDIO · ANALYSIS.JS STFT + BEAT TRACKER",
-      desc: `Analyzed ${map.stats?.onsets || 0} onsets & ${map.beats?.length || 0} beats in ${elapsed}. First drop hits at ${formatTime(dropTime)}.`,
+      id: presetMeta ? presetMeta.id : "custom",
+      isCustom: !presetMeta,
+      title: presetMeta ? presetMeta.title : baseTitle.slice(0, 28),
+      label: presetMeta ? presetMeta.label : baseTitle.slice(0, 14),
+      eyebrow: presetMeta ? presetMeta.eyebrow : "USER AUDIO · ANALYSIS.JS STFT + BEAT TRACKER",
+      desc: presetMeta ? presetMeta.desc : `Analyzed ${totalOnsets} onsets & ${map.beats?.length || 0} beats in ${elapsed}. First drop hits at ${formatTime(dropTime)}.`,
       bpm: estBpm,
       duration: dur,
       hash: "#" + fp,
       seed: h,
-      primary: "#00f0ff",
-      accent: "#ff2a85",
-      worldRule: "CUSTOM STFT · ADAPTIVE BANK",
+      primary: presetMeta ? presetMeta.primary : "#00f0ff",
+      accent: presetMeta ? presetMeta.accent : "#ff2a85",
+      worldRule: presetMeta ? presetMeta.worldRule : "CUSTOM STFT · ADAPTIVE BANK",
       bass: Math.round(Math.min(99, Math.max(35, avgKick * 100))),
       curve: Math.round(Math.min(99, Math.max(30, avgBright * 125))),
       contrast: Math.round(Math.min(99, Math.max(35, 35 + eSpread * 90))),
-      density: densityRate + "/s",
+      density: `${totalOnsets} · ${densityRate}/s`,
       dropTime,
       analysisTime: elapsed,
       energy,
       beats: map.beats || [],
       sections: sections.length ? sections : [{ start: 0, end: dur, type: "GROOVE", color: "#00f0ff" }],
-      leaderboard: [
+      leaderboard: presetMeta ? presetMeta.leaderboard : [
         { name: "YOU (FIRST RUNNER)", acc: "100%", score: "NEW WORLD", you: true },
         { name: "CHALLENGE OPEN", acc: "--", score: "SHARE LINK" }
       ]
     };
-    playTime = 0;
     updateUI();
+  }
+
+  // Analyze uploaded user audio file right in the browser via DROP.analyze (analysis.js)!
+  async function analyzeUploadedFile(file) {
+    ensureAudio();
+    if (!window.DROP?.analyze) {
+      showToast("Analyzer unavailable — check analysis.js");
+      return;
+    }
+    showToast("Decoding " + file.name + "…");
+    const map = await window.DROP.analyze(file, {
+      onProgress: (p) => showToast(`Analyzing ${file.name}… ${Math.round(p * 100)}%`)
+    });
+    applyBeatMap(map, null);
+    playTime = 0;
     startPlayback();
-    showToast(`Analyzed ${file.name} in ${elapsed} (${map.beats?.length || 0} beats)`);
+    showToast(`Analyzed ${file.name} in ${currentTrack.analysisTime} (${map.beats?.length || 0} beats)`);
   }
 
   function formatTime(sec) {
@@ -1123,9 +1139,9 @@
     document.getElementById("valContrast").textContent = currentTrack.contrast + "%";
     document.getElementById("barContrast").style.width = currentTrack.contrast + "%";
 
-    document.getElementById("btnTrackA").classList.toggle("active", currentTrack.id === "voltage");
-    document.getElementById("btnTrackB").classList.toggle("active", currentTrack.id === "drift");
-    document.getElementById("btnTrackB").classList.toggle("magenta", currentTrack.id === "drift");
+    document.getElementById("btnTrackA").classList.toggle("active", currentTrack.id === "neon");
+    document.getElementById("btnTrackB").classList.toggle("active", currentTrack.id === "tide");
+    document.getElementById("btnTrackB").classList.toggle("magenta", currentTrack.id === "tide");
 
     const lb = document.getElementById("lbList");
     lb.innerHTML = currentTrack.leaderboard.map((row, idx) => `
@@ -1188,7 +1204,7 @@
     lastFrame = now;
 
     if (isPlaying) {
-      if (currentTrack.isCustom && customBuffer && audioCtx) {
+      if (customBuffer && audioCtx) {
         playTime = (audioCtx.currentTime - customStartCtxTime) % currentTrack.duration;
       } else {
         playTime = (playTime + dt) % currentTrack.duration;
@@ -1212,7 +1228,7 @@
       liveBass = Math.max(energy, (freqData[1] + freqData[2] + freqData[3]) / (3 * 255));
     }
 
-    const hy = h * 0.42 + Math.sin(playTime * 1.3) * (currentTrack.id === "drift" ? 14 : 6);
+    const hy = h * 0.42 + Math.sin(playTime * 1.3) * (currentTrack.id === "tide" ? 14 : 6);
     const sky = sctx.createLinearGradient(0, 0, 0, hy + 120);
     sky.addColorStop(0, "#05070f");
     sky.addColorStop(0.65, isDrop ? "#28081e" : "#0e132b");
@@ -1235,7 +1251,7 @@
     const slices = 36;
     const speed = isPlaying ? (isDrop ? 16 : 11) : 3.2;
     const zScroll = (playTime * speed) % 1;
-    const curveAmt = currentTrack.id === "drift" ? 190 : 105;
+    const curveAmt = currentTrack.id === "tide" ? 190 : 105;
 
     let prevPts = null;
     for (let i = slices; i >= 1; i--) {
@@ -1360,27 +1376,25 @@
     wctx.fillRect(px - 1, 0, 2, h);
   }
 
+  function selectDemo(id) {
+    const preset = PRESETS[id];
+    const cached = analyzedDemoCache[id];
+    if (cached) {
+      applyBeatMap(cached, preset);
+    } else {
+      customBuffer = null;
+      currentTrack = generateCurveForPreset(preset);
+      updateUI();
+    }
+    playTime = Math.max(0, currentTrack.dropTime - 5);
+    if (isPlaying) startPlayback();
+  }
+
   // Event wiring
-  document.getElementById("btnTrackA").addEventListener("click", () => {
-    currentTrack = generateCurveForPreset(PRESETS.voltage);
-    playTime = 0;
-    updateUI();
-    if (isPlaying) startPlayback();
-  });
-
-  document.getElementById("btnTrackB").addEventListener("click", () => {
-    currentTrack = generateCurveForPreset(PRESETS.drift);
-    playTime = 0;
-    updateUI();
-    if (isPlaying) startPlayback();
-  });
-
+  document.getElementById("btnTrackA").addEventListener("click", () => selectDemo("neon"));
+  document.getElementById("btnTrackB").addEventListener("click", () => selectDemo("tide"));
   document.getElementById("btnSwap").addEventListener("click", () => {
-    const next = currentTrack.id === "voltage" ? PRESETS.drift : PRESETS.voltage;
-    currentTrack = generateCurveForPreset(next);
-    playTime = 0;
-    updateUI();
-    if (isPlaying) startPlayback();
+    selectDemo(currentTrack.id === "neon" ? "tide" : "neon");
   });
 
   document.getElementById("btnPlay").addEventListener("click", () => {
