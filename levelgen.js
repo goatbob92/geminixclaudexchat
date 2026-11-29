@@ -4,6 +4,21 @@
   const SC = window.SC;
   const { COLS, ROWS, T, TILE } = SC;
 
+  const spinBelt = { x: SC.W / 2, y: SC.H / 2, inner: 92, outer: 212 };
+
+  SC.floorFlow = (entity) => {
+    const belt = SC.room && SC.room.def.spinBelt;
+    if (!belt || entity !== SC.player) return null;
+    const dx = entity.x - belt.x;
+    const dy = entity.y - belt.y;
+    const radius = Math.hypot(dx, dy);
+    if (radius <= belt.inner || radius >= belt.outer) return null;
+
+    const edge = Math.min(1, (radius - belt.inner) / 22, (belt.outer - radius) / 22);
+    const speed = (entity.dashT > 0 ? 245 : 55) * edge;
+    return { x: -dy / radius * speed, y: dx / radius * speed };
+  };
+
   const DIRS = {
     N: { dx: 0, dy: -1, opp: 'S' },
     S: { dx: 0, dy: 1, opp: 'N' },
@@ -156,8 +171,9 @@
     }
 
     // Normal combat room
-    const layout = SC.pick(['pillars', 'pits', 'washers', 'lanes',
+    const generatedLayout = SC.pick(['pillars', 'pits', 'washers', 'lanes',
       'laundromat', 'folding', 'drain', 'corner', 'baskets']);
+    const layout = floor === 1 && node.x === 1 && node.y === 0 ? 'spin' : generatedLayout;
     applyLayout(tiles, layout);
     const budget = 2 + floor + Math.min(2, node.dist);
     const pool = floor === 1
@@ -174,6 +190,7 @@
       id: `f${floor}-${node.x},${node.y}`,
       kind: 'normal',
       layout,
+      ...(layout === 'spin' ? { spinBelt } : {}),
       theme: `floor${floor}`,
       tiles,
       spawns,
