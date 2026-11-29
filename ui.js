@@ -24,7 +24,7 @@
     banner.until = 0;
   });
 
-  SC.on("roomEnter", ({ room }) => {
+  SC.on("roomEnter", ({ room, hostile }) => {
     if (SC.run && SC.run.floor !== lastFloor) {
       visited = new Set();
       lastFloor = SC.run.floor;
@@ -34,9 +34,82 @@
     if (!room) return;
     if (room.kind === "shop") showBanner("LAUNDROMAT SHOP", gold, 1.8);
     else if (room.kind === "treasure") showBanner("LOST & FOUND", mint, 1.8);
-    else if (room.kind === "boss") showBanner("THE DRYER", coral, 2.0);
+    else if (room.kind === "boss" && hostile) startBossIntro();
     else banner.until = 0;
   });
+
+  // Boss entrance: the sim freezes (hitstop keeps rendering), letterbox bars slide in,
+  // the title card slams down with a white flash, then everything clears and the fight starts.
+  const INTRO = 2.1, SLAM = 0.75;
+  let intro = null;
+  function startBossIntro() {
+    banner.until = 0;
+    intro = { t: 0, floor: SC.run ? SC.run.floor : 1 };
+    if (SC.hitstop) SC.hitstop(INTRO);
+    SC.emit("bossIntro", { floor: intro.floor, slamAt: SLAM, length: INTRO });
+  }
+  SC.on("runStart", () => { intro = null; });
+  // Count intro time only while playing, so pausing mid-intro keeps it in sync with the hitstop.
+  SC.onTick((dt, state) => { if (intro && state === "play") intro.t += dt; });
+
+  function drawBossIntro(ctx) {
+    if (!intro) return;
+    const t = intro.t;
+    if (t >= INTRO) { intro = null; return; }
+    const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+    const fadeOut = t > INTRO - 0.35 ? (INTRO - t) / 0.35 : 1;
+
+    // Darken the room, with a pulsing glow where the drum sits.
+    ctx.fillStyle = `rgba(10,6,20,${(0.62 * ease(t / 0.4) * fadeOut).toFixed(3)})`;
+    ctx.fillRect(0, 0, SC.W, SC.H);
+
+    // Letterbox bars.
+    const bar = 70 * ease(t / 0.35) * fadeOut;
+    ctx.fillStyle = "#07040e";
+    ctx.fillRect(0, 0, SC.W, bar);
+    ctx.fillRect(0, SC.H - bar, SC.W, bar);
+
+    if (t < SLAM) {
+      // Before the slam: a growing "spin" ring at the center, like the drum winding up.
+      const k = t / SLAM;
+      ctx.save();
+      ctx.translate(SC.W / 2, SC.H / 2);
+      ctx.rotate(t * 14 * k);
+      ctx.strokeStyle = `rgba(255,156,66,${(0.25 + 0.6 * k).toFixed(3)})`;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 30 + 60 * k, i * 2.09, i * 2.09 + 1.2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // The slam: card scales down from 2.4x to 1x over 0.14s, white flash fades over 0.25s.
+    const s = t - SLAM;
+    const scale = 1 + 1.4 * Math.max(0, 1 - s / 0.14);
+    const flash = Math.max(0, 1 - s / 0.25);
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(255,241,215,${(0.55 * flash).toFixed(3)})`;
+      ctx.fillRect(0, 0, SC.W, SC.H);
+    }
+    const jx = flash > 0 ? (Math.random() * 2 - 1) * 8 * flash : 0;
+    const jy = flash > 0 ? (Math.random() * 2 - 1) * 8 * flash : 0;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fadeOut);
+    ctx.translate(SC.W / 2 + jx, SC.H / 2 - 10 + jy);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#151024f2";
+    ctx.fillRect(-250, -58, 500, 116);
+    ctx.fillStyle = coral;
+    ctx.fillRect(-250, -58, 500, 4);
+    ctx.fillRect(-250, 54, 500, 4);
+    label(ctx, intro.floor >= 2 ? "THE DRYER, AGAIN" : "THE DRYER", 0, -12, "900 54px system-ui", cream);
+    label(ctx, intro.floor >= 2 ? "EXTRA HOT  ·  NO LINT TRAP" : "FINAL SPIN  ·  TUMBLE DRY HIGH",
+      0, 34, "bold 14px monospace", gold);
+    ctx.restore();
+  }
 
   SC.on("roomClear", ({ room }) => {
     if (room && room.kind === "normal") showBanner("DOORS OPEN", mint, 1.25);
@@ -245,6 +318,7 @@
     else if (SC.player) {
       lowHpVignette(ctx);
       hud(ctx);
+      drawBossIntro(ctx);
       if (state === "paused") {
         ctx.fillStyle = "#100b1cd9";
         ctx.fillRect(0, 0, SC.W, SC.H);

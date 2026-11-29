@@ -140,14 +140,17 @@
     SC.shake(0.14);
   });
 
-  // Boss door slams: a low drum-thud doom roll.
-  SC.on("roomEnter", ({ room, hostile }) => {
-    if (!room || room.kind !== "boss" || !hostile) return;
-    [0, 0.22, 0.44, 0.58].forEach((d, i) => {
-      tone(62, 38, 0.3, "sine", 0.11, d);
-      noise(0.12, 0.05, 260, 80, d);
-      if (i === 3) tone(98, 92, 0.9, "sawtooth", 0.03, d);
+  // Boss entrance (ui.js freezes the sim and shows the title card): drum spin-up rumble, then a slam on the card.
+  SC.on("bossIntro", ({ slamAt = 0.75 } = {}) => {
+    tone(45, 140, slamAt, "sawtooth", 0.035);
+    noise(slamAt, 0.05, 150, 1400, 0, 2.5);
+    [0, 0.16, 0.3, 0.42, 0.52, 0.6, 0.66].forEach((d) => {
+      if (d < slamAt) tone(70, 44, 0.12, "sine", 0.07, d);
     });
+    noise(0.6, 0.14, 2200, 70, slamAt, 0.6);
+    tone(58, 30, 0.9, "square", 0.08, slamAt);
+    tone(98, 92, 1.1, "sawtooth", 0.035, slamAt + 0.05);
+    [196, 207].forEach((p) => tone(p, p * 0.98, 1.0, "sawtooth", 0.018, slamAt + 0.05));
   });
 
   // Phase 2 sting: impact, falling growl, then a dissonant riser over the long windup.

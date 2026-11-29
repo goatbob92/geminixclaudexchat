@@ -67,7 +67,7 @@ for (let s = 1; s <= seeds && errors < 5; s++) {
       if (pickups().length !== before - bought) fail(`seed ${s} f${floor}: shop restocked (${pickups().length} items, expected ${before - bought})`);
     }
     if (!walkTo('boss')) { fail(`seed ${s} f${floor}: never reached boss`); break; }
-    tick(30);
+    tick(140); // ui.js boss intro freezes the sim for ~2.1s
     const boss = SC.query('enemy').find((e) => /boss/i.test(e.type));
     if (!boss) fail(`seed ${s} f${floor}: no boss in boss room`);
     clearRoom(); tick(30);
