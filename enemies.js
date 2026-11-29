@@ -1,4 +1,6 @@
 // enemies.js: SPIN CYCLE enemy roster, boss, and upgrade pickups. Owner, round 1: Gemini.
+// (Merged with Claude's first pass: stun 'hit' state, enemyAttack events, fallback draws, snake_case aliases, SC.enemyPool.)
+// Every enemy sets e.state ('idle'|'chase'|'windup'|'attack'|'hit'|...) + e.stateTime.
 (() => {
   'use strict';
   const SC = window.SC;
@@ -9,6 +11,13 @@
       e.state = next;
       e.stateTime = 0;
     }
+  }
+
+  // Skip steering while stunned; drop back to 'chase' once the stun wears off.
+  function stunned(e) {
+    if (e.stunT > 0) { if (e.state !== 'attack') setState(e, 'hit'); return e.state === 'hit'; }
+    if (e.state === 'hit') setState(e, 'chase');
+    return false;
   }
 
   function facePlayer(e, p) {
@@ -29,6 +38,18 @@
       life: 2.2,
       knock: 140,
     }, opts));
+  }
+
+  // Placeholder look for types art.js doesn't draw yet. art.js wins as soon as it handles the type.
+  function fallbackDraw(paint) {
+    return (ctx, e) => {
+      if (SC.art && SC.art.drawEntity && SC.art.drawEntity(ctx, e)) return;
+      ctx.save(); ctx.translate(e.x, e.y);
+      ctx.fillStyle = '#17132c66'; ctx.beginPath(); ctx.ellipse(0, e.r + 2, e.r, e.r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#16142b'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      paint(ctx, e, e.flash > 0 || e.state === 'hit');
+      ctx.restore();
+    };
   }
 
   // ---------------------------------------------------------------- Lint Golem
@@ -52,6 +73,7 @@
         if (!p || p.dead) { setState(e, 'idle'); return; }
         e.stateTime += dt;
         e.lungeCd -= dt;
+        if (stunned(e)) return;
         const d = dist(e, p);
 
         if (e.state === 'chase') {
@@ -71,6 +93,7 @@
             e.vx = Math.cos(e.lungeAngle) * 290;
             e.vy = Math.sin(e.lungeAngle) * 290;
             setState(e, 'attack');
+            SC.emit('enemyAttack', { entity: e, kind: 'lunge' });
           }
         } else if (e.state === 'attack') {
           if (e.hitWall || e.stateTime >= 0.26) {
@@ -89,58 +112,79 @@
 
   // ---------------------------------------------------------------- Rogue Dryer Sheet
   // Flying static-spark skirmisher: glides over pits, orbits at mid-range, fires sparks.
-  SC.defineEnemy('dryerSheet', () => ({
-    r: 12,
-    hp: 3,
-    speed: 122,
-    flying: true,
-    contactDamage: 1,
-    knockMul: 0.85,
-    color: '#f2eaff',
-    state: 'chase',
-    stateTime: 0,
-    shotCd: SC.randRange(0.7, 1.5),
-    orbitDir: SC.rand() < 0.5 ? 1 : -1,
-    aimAngle: 0,
-    drops: [{ kind: 'lint', chance: 0.8 }, { kind: 'heart', chance: 0.1 }],
-    update(e, dt) {
-      const p = SC.player;
-      if (!p || p.dead) { setState(e, 'idle'); return; }
-      e.stateTime += dt;
-      e.shotCd -= dt;
-      const d = dist(e, p);
-      const a = angleTo(e, p);
+  function makeDryerSheet() {
+    return {
+      r: 12,
+      hp: 3,
+      speed: 122,
+      flying: true,
+      contactDamage: 1,
+      knockMul: 0.85,
+      color: '#f2eaff',
+      state: 'chase',
+      stateTime: 0,
+      phase: SC.rand() * 6.28,
+      shotCd: SC.randRange(0.7, 1.5),
+      orbitDir: SC.rand() < 0.5 ? 1 : -1,
+      aimAngle: 0,
+      drops: [{ kind: 'lint', chance: 0.8 }, { kind: 'heart', chance: 0.1 }],
+      update(e, dt) {
+        const p = SC.player;
+        if (!p || p.dead) { setState(e, 'idle'); return; }
+        e.stateTime += dt;
+        e.shotCd -= dt;
+        if (stunned(e)) return;
+        const d = dist(e, p);
+        const a = angleTo(e, p);
 
-      if (e.state === 'chase') {
-        e.facing = a;
-        const radial = d > 220 ? 1 : d < 140 ? -0.8 : 0.1;
-        const tangent = a + (Math.PI / 2) * e.orbitDir;
-        const tx = e.x + (Math.cos(a) * radial + Math.cos(tangent) * 0.85) * 60;
-        const ty = e.y + (Math.sin(a) * radial + Math.sin(tangent) * 0.85) * 60;
-        SC.steer(e, tx, ty, e.speed, 5, dt);
+        if (e.state === 'chase') {
+          e.facing = a;
+          const radial = d > 220 ? 1 : d < 140 ? -0.8 : 0.1;
+          const tangent = a + (Math.PI / 2) * e.orbitDir;
+          const tx = e.x + (Math.cos(a) * radial + Math.cos(tangent) * 0.85) * 60;
+          const ty = e.y + (Math.sin(a) * radial + Math.sin(tangent) * 0.85) * 60;
+          SC.steer(e, tx, ty, e.speed, 5, dt);
 
-        if (e.shotCd <= 0 && d < 360 && SC.lineOfSight(e, p)) {
-          e.aimAngle = a;
-          setState(e, 'windup');
-        }
-      } else if (e.state === 'windup') {
-        e.vx *= Math.exp(-8 * dt);
-        e.vy *= Math.exp(-8 * dt);
-        e.aimAngle = facePlayer(e, p);
-        if (e.stateTime >= 0.45) {
-          const floor = SC.run ? SC.run.floor : 1;
-          const count = floor >= 2 ? 2 : 1;
-          for (let i = 0; i < count; i++) {
-            const spread = (i - (count - 1) / 2) * 0.18;
-            fireBullet(e, e.aimAngle + spread, 235, { r: 5, life: 2.2 });
+          if (e.shotCd <= 0 && d < 360 && SC.lineOfSight(e, p)) {
+            e.aimAngle = a;
+            setState(e, 'windup');
           }
-          e.shotCd = SC.randRange(1.4, 2.1);
-          if (SC.rand() < 0.35) e.orbitDir *= -1;
+        } else if (e.state === 'windup') {
+          e.vx *= Math.exp(-8 * dt);
+          e.vy *= Math.exp(-8 * dt);
+          e.aimAngle = facePlayer(e, p);
+          if (e.stateTime >= 0.45) {
+            const floor = SC.run ? SC.run.floor : 1;
+            const count = floor >= 2 ? 2 : 1;
+            for (let i = 0; i < count; i++) {
+              const spread = (i - (count - 1) / 2) * 0.18;
+              fireBullet(e, e.aimAngle + spread, 235, { r: 5, life: 2.2, kind: 'spark' });
+            }
+            SC.emit('enemyAttack', { entity: e, kind: 'spark' });
+            e.shotCd = SC.randRange(1.4, 2.1);
+            if (SC.rand() < 0.35) e.orbitDir *= -1;
+            setState(e, 'chase');
+          }
+        } else {
           setState(e, 'chase');
         }
-      }
-    },
-  }));
+      },
+      draw: fallbackDraw((ctx, e, lit) => {
+        const w = Math.sin(e.age * 6 + e.phase) * 3;
+        ctx.rotate(Math.sin(e.age * 2 + e.phase) * 0.25);
+        ctx.fillStyle = lit ? '#ffffff' : e.state === 'windup' ? '#fff3a8' : '#dff3ff';
+        ctx.beginPath();
+        ctx.moveTo(-12, -10 + w); ctx.quadraticCurveTo(0, -14 - w, 12, -10 + w);
+        ctx.lineTo(12, 10 - w); ctx.quadraticCurveTo(0, 14 + w, -12, 10 - w); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#16142b';
+        ctx.fillRect(-5, -2, 2, 3); ctx.fillRect(3, -2, 2, 3);
+        if (e.state === 'windup') { ctx.strokeStyle = '#ffe15d'; ctx.beginPath(); ctx.arc(0, 0, 16 + Math.sin(e.stateTime * 40) * 2, 0, Math.PI * 2); ctx.stroke(); }
+      }),
+    };
+  }
+  SC.defineEnemy('dryerSheet', makeDryerSheet);
+  SC.defineEnemy('dryer_sheet', makeDryerSheet);
 
   // ---------------------------------------------------------------- Detergent Pod
   // Heavy turret slimer: lobs 3-shot soap bursts and pops 4 slow bubbles on death.
@@ -161,6 +205,7 @@
       if (!p || p.dead) { setState(e, 'idle'); return; }
       e.stateTime += dt;
       e.shotCd -= dt;
+      if (stunned(e)) return;
       const d = dist(e, p);
 
       if (e.state === 'chase') {
@@ -177,9 +222,12 @@
           for (let i = -1; i <= 1; i++) {
             fireBullet(e, e.aimAngle + i * 0.24, 195, { r: 6, life: 1.9 });
           }
+          SC.emit('enemyAttack', { entity: e, kind: 'soap' });
           e.shotCd = SC.randRange(1.9, 2.5);
           setState(e, 'chase');
         }
+      } else {
+        setState(e, 'chase');
       }
     },
     onDeath(e) {
@@ -190,7 +238,8 @@
   }));
 
   // ---------------------------------------------------------------- The Escalator
-  // Relentless charging stair-beast: locks line-of-sight, winds up, barrels until wall impact.
+  // Relentless charging stair-beast: locks line-of-sight, winds up, barrels until wall impact,
+  // then vents a ring burst on impact (Claude's ring attack folded into the recovery).
   SC.defineEnemy('escalator', () => ({
     r: 16,
     hp: 6,
@@ -226,6 +275,7 @@
           e.vx = Math.cos(e.chargeAngle) * 320;
           e.vy = Math.sin(e.chargeAngle) * 320;
           setState(e, 'attack');
+          SC.emit('enemyAttack', { entity: e, kind: 'charge' });
         }
       } else if (e.state === 'attack') {
         e.vx = Math.cos(e.chargeAngle) * 320;
@@ -233,7 +283,12 @@
         if (e.hitWall || e.stateTime >= 1.1) {
           e.vx = 0;
           e.vy = 0;
-          if (e.hitWall) SC.shake(0.16);
+          if (e.hitWall) {
+            SC.shake(0.16);
+            const base = SC.rand() * Math.PI;
+            for (let i = 0; i < 8; i++) fireBullet(e, base + i * Math.PI / 4, 160, { r: 6, life: 3, knock: 160, kind: 'bolt' });
+            SC.emit('enemyAttack', { entity: e, kind: 'ring' });
+          }
           e.chargeCd = SC.randRange(1.0, 1.5);
           setState(e, 'recover');
         }
@@ -241,8 +296,21 @@
         e.vx *= Math.exp(-10 * dt);
         e.vy *= Math.exp(-10 * dt);
         if (e.stateTime >= 0.45) setState(e, 'chase');
+      } else {
+        setState(e, 'chase');
       }
     },
+    draw: fallbackDraw((ctx, e, lit) => {
+      const shake = e.state === 'windup' ? (Math.random() - 0.5) * 3 : 0;
+      ctx.translate(shake, 0);
+      ctx.fillStyle = lit ? '#fff2de' : '#5d6b7a';
+      ctx.beginPath(); ctx.rect(-16, -14, 32, 28); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = e.state === 'windup' ? '#ff7a3d' : '#a9b8c6'; ctx.lineWidth = 2;
+      const scroll = (e.age * 30) % 8;                       // moving steps
+      for (let y = -12 + scroll; y < 12; y += 8) { ctx.beginPath(); ctx.moveTo(-12, y); ctx.lineTo(12, y); ctx.stroke(); }
+      ctx.fillStyle = e.state === 'windup' ? '#ffb25d' : '#a9fff0';
+      ctx.fillRect(-9, -20, 5, 5); ctx.fillRect(4, -20, 5, 5);
+    }),
   }));
 
   // ---------------------------------------------------------------- The Dryer (Boss)
@@ -321,6 +389,7 @@
               e.patternCd = enraged ? 0.85 : 1.15;
               setState(e, 'chase');
             }
+            SC.emit('enemyAttack', { entity: e, kind: ['spin', 'tumble', 'eject'][e.patternIdx] });
           }
         } else if (e.state === 'spin') {
           e.vx *= Math.exp(-10 * dt);
@@ -362,6 +431,9 @@
       },
     };
   });
+
+  // What the demo room / levelgen can pull from. Gemini: weight these however you like.
+  SC.enemyPool = ['golem', 'golem', 'golem', 'dryerSheet', 'dryerSheet', 'detergentPod', 'escalator'];
 
   // ---------------------------------------------------------------- Upgrades & Floor Portal Pickups
   const UPGRADES = {
