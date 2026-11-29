@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPIN CYCLE</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #08060e; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; cursor: crosshair; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <!-- Classic scripts, load order matters: engine first. Owners in API.md. -->
+  <script src="engine.js"></script>
+  <script src="art.js"></script>
+  <script src="audio.js"></script>
+  <script src="levelgen.js"></script>
+  <script src="enemies.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
