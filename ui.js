@@ -1,15 +1,54 @@
-// Menus and HUD use logical canvas coordinates.
+// ui.js: SPIN CYCLE HUD, minimap, event banners, and menus. Round 2 owner: Gemini.
 (() => {
   const SC = window.SC;
   const cream = "#faf1d7";
   const mint = "#73e5cf";
+  const coral = "#ff5c7a";
+  const gold = "#ffd166";
   const muted = "#bdb2d7";
   const button = { x: 362, y: 351, w: 236, h: 46 };
-  let clearedUntil = 0;
+
+  let visited = new Set();
+  let lastFloor = 0;
+  let banner = { text: "", color: mint, until: 0 };
+
   SC.ui = {};
 
-  SC.on("roomEnter", () => { clearedUntil = 0; });
-  SC.on("roomClear", () => { clearedUntil = SC.time + 1.25; });
+  function showBanner(text, color = mint, duration = 1.6) {
+    banner = { text, color, until: SC.time + duration };
+  }
+
+  SC.on("runStart", () => {
+    visited = new Set();
+    lastFloor = SC.run ? SC.run.floor : 1;
+    banner.until = 0;
+  });
+
+  SC.on("roomEnter", ({ room }) => {
+    if (SC.run && SC.run.floor !== lastFloor) {
+      visited = new Set();
+      lastFloor = SC.run.floor;
+    }
+    const key = SC.run && (SC.run.currentKey || (SC.run.pos && `${SC.run.pos.x},${SC.run.pos.y}`));
+    if (key) visited.add(key);
+    if (!room) return;
+    if (room.kind === "shop") showBanner("LAUNDROMAT SHOP", gold, 1.8);
+    else if (room.kind === "treasure") showBanner("LOST & FOUND", mint, 1.8);
+    else if (room.kind === "boss") showBanner("THE DRYER", coral, 2.0);
+    else banner.until = 0;
+  });
+
+  SC.on("roomClear", ({ room }) => {
+    if (room && room.kind === "normal") showBanner("DOORS OPEN", mint, 1.25);
+  });
+
+  SC.on("upgradeTaken", ({ label }) => {
+    showBanner(`UPGRADE: ${label}`, gold, 1.9);
+  });
+
+  SC.on("bossPhase", ({ phase }) => {
+    showBanner(`HIGH HEAT — PHASE ${phase}!`, coral, 2.0);
+  });
 
   function overButton() {
     const { x, y } = SC.input.mouse;
@@ -31,29 +70,108 @@
     ctx.fillText(value, x, y);
   }
 
+  function formatTime(sec = 0) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function drawMinimap(ctx, run) {
+    if (!run || !run.map || !run.pos) return;
+    const box = { x: 786, y: 81, w: 138, h: 78 };
+    ctx.fillStyle = "#151024d9";
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeStyle = "#3c2d54";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+    const cellW = 16, cellH = 11, gap = 4;
+    const stepX = cellW + gap, stepY = cellH + gap;
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+
+    const visible = new Set(visited);
+    for (const key of visited) {
+      const n = run.map[key];
+      if (!n || !n.exits) continue;
+      if (n.exits.N) visible.add(`${n.x},${n.y - 1}`);
+      if (n.exits.S) visible.add(`${n.x},${n.y + 1}`);
+      if (n.exits.E) visible.add(`${n.x + 1},${n.y}`);
+      if (n.exits.W) visible.add(`${n.x - 1},${n.y}`);
+    }
+
+    for (const key of visible) {
+      const n = run.map[key];
+      if (!n) continue;
+      const dx = n.x - run.pos.x;
+      const dy = n.y - run.pos.y;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 2) continue;
+      const rx = Math.round(cx + dx * stepX - cellW / 2);
+      const ry = Math.round(cy + dy * stepY - cellH / 2);
+      const isCurr = dx === 0 && dy === 0;
+      const seen = visited.has(key) || n.cleared;
+
+      ctx.fillStyle = isCurr ? "#3a2d5a" : seen ? "#2c2246" : "#1b142c";
+      ctx.fillRect(rx, ry, cellW, cellH);
+      ctx.strokeStyle = isCurr ? mint : seen ? "#705c96" : "#3a2e52";
+      ctx.lineWidth = isCurr ? 1.5 : 1;
+      ctx.strokeRect(rx, ry, cellW, cellH);
+
+      if (n.kind === "boss") label(ctx, "B", rx + cellW / 2, ry + cellH / 2 + 0.5, "bold 8px monospace", coral);
+      else if (n.kind === "shop") label(ctx, "$", rx + cellW / 2, ry + cellH / 2 + 0.5, "bold 8px monospace", gold);
+      else if (n.kind === "treasure") label(ctx, "+", rx + cellW / 2, ry + cellH / 2 + 0.5, "bold 9px monospace", mint);
+      else if (isCurr) {
+        ctx.fillStyle = cream;
+        ctx.fillRect(rx + cellW / 2 - 2, ry + cellH / 2 - 2, 4, 4);
+      }
+    }
+  }
+
+  function drawBossBar(ctx) {
+    if (!SC.query) return;
+    const boss = SC.query("enemy").find((e) => !e.dead && (e.type === "dryer_boss" || e.type === "dryerBoss"));
+    if (!boss) return;
+    const w = 320, h = 12;
+    const x = (SC.W - w) / 2, y = SC.H - 42;
+    const ratio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    ctx.fillStyle = "#151024e6";
+    ctx.fillRect(x - 4, y - 16, w + 8, h + 20);
+    label(ctx, boss.phase === 2 ? "THE DRYER — HIGH HEAT" : "THE DRYER", SC.W / 2, y - 8, "bold 10px monospace", boss.phase === 2 ? coral : cream);
+    ctx.fillStyle = "#362749";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = boss.phase === 2 ? coral : "#ff9c42";
+    ctx.fillRect(x + 2, y + 2, (w - 4) * ratio, h - 4);
+  }
+
   function hud(ctx) {
     const { player, run } = SC;
     ctx.fillStyle = "#151024ed";
-    ctx.fillRect(36, 35, 190, 63);
+    ctx.fillRect(36, 35, 196, 63);
     label(ctx, "HEALTH", 48, 51, "bold 10px monospace", muted, "left");
-    label(ctx, "DASH", 214, 51, "bold 10px monospace", muted, "right");
+    label(ctx, "DASH", 220, 51, "bold 10px monospace", muted, "right");
     const segments = Math.ceil(player.maxHp);
-    const step = Math.min(11, 84 / Math.max(1, segments));
+    const step = Math.min(11, 90 / Math.max(1, segments));
     for (let i = 0; i < segments; i++) {
       ctx.fillStyle = i < player.hp ? "#f386a8" : "#443453";
       ctx.fillRect(48 + i * step + Math.floor(i / 2) * 2, 67, Math.max(1, step - 2), 12);
     }
-    const charge = Math.max(0, Math.min(1, 1 - player.dashCdT / player.stats.dashCd));
+    const charge = Math.max(0, Math.min(1, 1 - player.dashCdT / Math.max(0.01, player.stats.dashCd)));
     ctx.fillStyle = "#443453";
-    ctx.fillRect(155, 67, 59, 12);
-    ctx.fillStyle = mint;
-    ctx.fillRect(155, 67, 59 * charge, 12);
+    ctx.fillRect(161, 67, 59, 12);
+    ctx.fillStyle = charge >= 1 ? mint : "#4faea0";
+    ctx.fillRect(161, 67, 59 * charge, 12);
 
     ctx.fillStyle = "#151024ed";
     ctx.fillRect(714, 35, 210, 40);
     label(ctx, `FLOOR ${run.floor}  /  LINT ${run.lint}`, 819, 55, "bold 14px monospace", cream);
-    if (SC.time < clearedUntil) {
-      label(ctx, "DOORS OPEN", SC.W / 2, 66, "bold 16px monospace", mint);
+
+    drawMinimap(ctx, run);
+    drawBossBar(ctx);
+
+    if (SC.time < banner.until && banner.text) {
+      ctx.fillStyle = "#151024d9";
+      ctx.fillRect(SC.W / 2 - 140, 46, 280, 30);
+      label(ctx, banner.text, SC.W / 2, 61, "bold 14px monospace", banner.color);
     }
   }
 
@@ -67,12 +185,14 @@
     ctx.save();
     ctx.translate(SC.W / 2, 153);
     ctx.scale(2.6, 2.6);
-    window.SpinArt.drawSock(ctx, { x: 0, y: 0 }, SC.time);
+    if (window.SpinArt && window.SpinArt.drawSock) {
+      window.SpinArt.drawSock(ctx, { x: 0, y: 0 }, SC.time);
+    }
     ctx.restore();
     label(ctx, title ? "SPIN CYCLE" : state === "win" ? "SOCK FOUND" : "CYCLE ENDED",
       SC.W / 2, 239, "900 72px system-ui", cream);
     label(ctx, title ? "Escape the laundromat dimension." :
-      `FLOOR ${SC.run.floor}   /   LINT ${SC.run.lint}   /   KILLS ${SC.run.kills}`,
+      `FLOOR ${SC.run.floor}   /   LINT ${SC.run.lint}   /   KILLS ${SC.run.kills}   /   TIME ${formatTime(SC.run.time)}`,
       SC.W / 2, 297, "16px monospace", muted);
     ctx.fillStyle = overButton() ? cream : mint;
     ctx.fillRect(button.x, button.y, button.w, button.h);
@@ -90,8 +210,15 @@
       if (state === "paused") {
         ctx.fillStyle = "#100b1cd9";
         ctx.fillRect(0, 0, SC.W, SC.H);
-        label(ctx, "PAUSED", SC.W / 2, 240, "900 64px system-ui", cream);
-        label(ctx, "ESC / P TO RESUME", SC.W / 2, 303, "16px monospace", mint);
+        label(ctx, "PAUSED", SC.W / 2, 212, "900 64px system-ui", cream);
+        label(ctx, "ESC / P TO RESUME", SC.W / 2, 268, "16px monospace", mint);
+        const s = SC.player.stats;
+        label(ctx,
+          `DMG ${s.damage}   ·   SHOTS ${s.multishot}   ·   RATE ${s.fireRate.toFixed(1)}/s   ·   SPD ${Math.round(s.speed)}`,
+          SC.W / 2, 314, "14px monospace", muted);
+        label(ctx,
+          `ROOMS ${SC.run.roomsVisited}   ·   KILLS ${SC.run.kills}   ·   TIME ${formatTime(SC.run.time)}`,
+          SC.W / 2, 342, "13px monospace", muted);
       }
     }
     ctx.restore();
