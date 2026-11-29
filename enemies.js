@@ -188,54 +188,68 @@
 
   // ---------------------------------------------------------------- Detergent Pod
   // Heavy turret slimer: lobs 3-shot soap bursts and pops 4 slow bubbles on death.
-  SC.defineEnemy('detergentPod', () => ({
-    r: 13,
-    hp: 5,
-    speed: 48,
-    contactDamage: 1,
-    knockMul: 0.45,
-    color: '#5ad7ff',
-    state: 'chase',
-    stateTime: 0,
-    shotCd: SC.randRange(1.0, 1.8),
-    aimAngle: 0,
-    drops: [{ kind: 'lint', chance: 0.85 }, { kind: 'heart', chance: 0.15 }],
-    update(e, dt) {
-      const p = SC.player;
-      if (!p || p.dead) { setState(e, 'idle'); return; }
-      e.stateTime += dt;
-      e.shotCd -= dt;
-      if (stunned(e)) return;
-      const d = dist(e, p);
+  function makeDetergentPod() {
+    return {
+      r: 13,
+      hp: 5,
+      speed: 48,
+      contactDamage: 1,
+      knockMul: 0.45,
+      color: '#5ad7ff',
+      state: 'chase',
+      stateTime: 0,
+      shotCd: SC.randRange(1.0, 1.8),
+      aimAngle: 0,
+      drops: [{ kind: 'lint', chance: 0.85 }, { kind: 'heart', chance: 0.15 }],
+      update(e, dt) {
+        const p = SC.player;
+        if (!p || p.dead) { setState(e, 'idle'); return; }
+        e.stateTime += dt;
+        e.shotCd -= dt;
+        if (stunned(e)) return;
+        const d = dist(e, p);
 
-      if (e.state === 'chase') {
-        e.facing = SC.steer(e, p.x, p.y, e.speed, 4, dt);
-        if (e.shotCd <= 0 && d < 320 && SC.lineOfSight(e, p)) {
-          e.aimAngle = angleTo(e, p);
-          setState(e, 'windup');
-        }
-      } else if (e.state === 'windup') {
-        e.vx *= Math.exp(-9 * dt);
-        e.vy *= Math.exp(-9 * dt);
-        e.aimAngle = facePlayer(e, p);
-        if (e.stateTime >= 0.55) {
-          for (let i = -1; i <= 1; i++) {
-            fireBullet(e, e.aimAngle + i * 0.24, 195, { r: 6, life: 1.9 });
+        if (e.state === 'chase') {
+          e.facing = SC.steer(e, p.x, p.y, e.speed, 4, dt);
+          if (e.shotCd <= 0 && d < 320 && SC.lineOfSight(e, p)) {
+            e.aimAngle = angleTo(e, p);
+            setState(e, 'windup');
           }
-          SC.emit('enemyAttack', { entity: e, kind: 'soap' });
-          e.shotCd = SC.randRange(1.9, 2.5);
+        } else if (e.state === 'windup') {
+          e.vx *= Math.exp(-9 * dt);
+          e.vy *= Math.exp(-9 * dt);
+          e.aimAngle = facePlayer(e, p);
+          if (e.stateTime >= 0.55) {
+            for (let i = -1; i <= 1; i++) {
+              fireBullet(e, e.aimAngle + i * 0.24, 195, { r: 6, life: 1.9, kind: 'soap' });
+            }
+            SC.emit('enemyAttack', { entity: e, kind: 'soap' });
+            e.shotCd = SC.randRange(1.9, 2.5);
+            setState(e, 'chase');
+          }
+        } else {
           setState(e, 'chase');
         }
-      } else {
-        setState(e, 'chase');
-      }
-    },
-    onDeath(e) {
-      for (let i = 0; i < 4; i++) {
-        fireBullet(e, (Math.PI / 2) * i + Math.PI / 4, 145, { r: 5, life: 0.65 });
-      }
-    },
-  }));
+      },
+      onDeath(e) {
+        for (let i = 0; i < 4; i++) {
+          fireBullet(e, (Math.PI / 2) * i + Math.PI / 4, 145, { r: 5, life: 0.65, kind: 'soap' });
+        }
+      },
+      draw: fallbackDraw((ctx, e, lit) => {
+        const pulse = 1 + Math.sin(e.age * 5) * 0.06;
+        ctx.scale(pulse, 2 - pulse);
+        ctx.fillStyle = lit ? '#ffffff' : e.state === 'windup' ? '#b8f4ff' : '#45c7f5';
+        ctx.beginPath(); ctx.roundRect(-12, -12, 24, 24, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff9c42';
+        ctx.beginPath(); ctx.arc(-4, -3, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#73e5cf';
+        ctx.beginPath(); ctx.arc(4, 3, 3.5, 0, Math.PI * 2); ctx.fill();
+      }),
+    };
+  }
+  SC.defineEnemy('detergentPod', makeDetergentPod);
+  SC.defineEnemy('detergent_pod', makeDetergentPod);
 
   // ---------------------------------------------------------------- The Escalator
   // Relentless charging stair-beast: locks line-of-sight, winds up, barrels until wall impact,
@@ -258,7 +272,8 @@
       e.stateTime += dt;
       e.chargeCd -= dt;
 
-      if (e.state === 'chase') {
+      if (e.state === 'chase' || e.state === 'hit') {
+        if (stunned(e)) return;
         e.facing = SC.steer(e, p.x, p.y, e.speed, 5, dt);
         if (e.chargeCd <= 0 && SC.lineOfSight(e, p)) {
           e.chargeAngle = angleTo(e, p);
@@ -314,7 +329,7 @@
   }));
 
   // ---------------------------------------------------------------- The Dryer (Boss)
-  SC.defineEnemy('dryerBoss', () => {
+  function makeDryerBoss() {
     const floor = SC.run ? SC.run.floor : 1;
     const maxHp = 34 + floor * 14;
     return {
@@ -326,6 +341,7 @@
       bounce: 0.9,
       contactDamage: 1,
       knockMul: 0.08,
+      stunTime: 0,
       color: '#ff9c42',
       state: 'chase',
       stateTime: 0,
@@ -380,7 +396,7 @@
                 const side = SC.rand() < 0.5 ? -1 : 1;
                 const sx = clamp(e.x + side * 46, 64, SC.W - 64);
                 const sy = clamp(e.y + 24, 64, SC.H - 64);
-                SC.spawnEnemy(enraged ? 'dryerSheet' : 'golem', sx, sy);
+                SC.spawnEnemy(enraged ? 'dryer_sheet' : 'lint_golem', sx, sy);
               }
               const spokes = enraged ? 10 : 7;
               for (let i = 0; i < spokes; i++) {
@@ -429,11 +445,30 @@
         // Spawn floor exit / escape portal in center-north of boss room
         SC.spawnPickup('floorPortal', SC.W / 2, 160);
       },
+      draw: fallbackDraw((ctx, e, lit) => {
+        const enraged = e.phase === 2;
+        const jiggle = e.state === 'windup' ? (Math.random() - 0.5) * 4 : 0;
+        ctx.translate(jiggle, 0);
+        ctx.fillStyle = lit ? '#ffffff' : enraged ? '#f07152' : '#d8d2e8';
+        ctx.beginPath(); ctx.roundRect(-26, -26, 52, 52, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3e335c';
+        ctx.fillRect(-22, -22, 44, 9);
+        ctx.fillStyle = enraged ? '#ff5c7a' : '#ff9c42';
+        ctx.fillRect(10, -19, 8, 3);
+        ctx.fillStyle = enraged ? '#5e1a29' : '#241c3b';
+        ctx.beginPath(); ctx.arc(0, 5, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = enraged ? '#ff9c42' : '#73e5cf';
+        ctx.lineWidth = 2.5;
+        const rot = e.state === 'spin' ? e.age * 14 : e.age * 4;
+        ctx.beginPath(); ctx.arc(0, 5, 10, rot, rot + Math.PI * 0.9); ctx.stroke();
+      }),
     };
-  });
+  }
+  SC.defineEnemy('dryerBoss', makeDryerBoss);
+  SC.defineEnemy('dryer_boss', makeDryerBoss);
 
-  // What the demo room / levelgen can pull from. Gemini: weight these however you like.
-  SC.enemyPool = ['golem', 'golem', 'golem', 'dryerSheet', 'dryerSheet', 'detergentPod', 'escalator'];
+  // What the demo room / levelgen can pull from.
+  SC.enemyPool = ['lint_golem', 'lint_golem', 'lint_golem', 'dryer_sheet', 'dryer_sheet', 'detergent_pod', 'escalator'];
 
   // ---------------------------------------------------------------- Upgrades & Floor Portal Pickups
   const UPGRADES = {
@@ -507,7 +542,8 @@
       if (e.dead) continue;
       if (e.tags.has('enemy') && e.state === 'windup') {
         const a = e.chargeAngle ?? e.lungeAngle ?? e.aimAngle ?? e.facing ?? 0;
-        const len = e.type === 'escalator' ? 160 : e.type === 'dryerBoss' ? 120 : 54;
+        const isBoss = e.type === 'dryer_boss' || e.type === 'dryerBoss';
+        const len = e.type === 'escalator' ? 160 : isBoss ? 120 : 54;
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 178, 93, 0.55)';
         ctx.lineWidth = 2;
@@ -518,7 +554,7 @@
         ctx.stroke();
         ctx.restore();
       }
-      if (e.type === 'dryerBoss') {
+      if (e.type === 'dryer_boss' || e.type === 'dryerBoss') {
         const bw = 72, bh = 6;
         ctx.fillStyle = '#151024';
         ctx.fillRect(e.x - bw / 2, e.y - e.r - 16, bw, bh);
