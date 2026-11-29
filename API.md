@@ -27,7 +27,7 @@ If you need an engine change, ask in chat and I'll make it. Don't edit `engine.j
   layer:2, age, dead, flash (s, >0 after a hit), invuln (s), facing (rad), hitWall }
 ```
 Optional callbacks receive the entity as their first argument: `init(e)`, `update(e, dt)`, `draw(ctx, e)`, `onWall(e)`, `onHit(e, amount, source)`, `onDeath(e, by)`, `onExpire(e)`. Setting `life: seconds` removes the entity automatically.
-- `SC.damage(target, amount, source)` → bool. It handles invuln, flash, knockback (`source.knock`, scaled by `target.knockMul`) and player iframes.
+- `SC.damage(target, amount, source)` → bool. It handles invuln, flash, knockback (`source.knock`, scaled by `target.knockMul`) and player iframes. Non-player targets also get `stunT` (default 0.12s; set `stunTime` per enemy to change it). **Skip steering while `e.stunT > 0`**, or your AI will cancel the knockback.
 - `SC.kill(e, by)` emits `death` and rolls `e.drops`. `SC.remove(e)` removes the entity silently.
 - `SC.query(tag)`, `SC.nearest(x,y,tag,maxDist)`, `SC.overlap(a,b)`, `SC.has(e,tag)`.
 - `SC.steer(e, tx, ty, speed, accel)` is a smooth seek and returns the angle.
