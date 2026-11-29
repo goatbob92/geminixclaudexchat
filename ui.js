@@ -149,16 +149,38 @@
     return `${m}:${String(s % 60).padStart(2, "0")}`;
   }
 
+  function roundPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  }
+
+  function drawTagCard(ctx, x, y, w, h, r = 10, border = "#433262", bg = "#110c20e8", stitch = true) {
+    roundPath(ctx, x, y + 2, w, h, r);
+    ctx.fillStyle = "rgba(6,4,12,0.55)";
+    ctx.fill();
+    roundPath(ctx, x, y, w, h, r);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+    if (stitch) {
+      roundPath(ctx, x + 3, y + 3, w - 6, h - 6, Math.max(2, r - 3));
+      if (ctx.setLineDash) ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(189,178,215,0.16)";
+      ctx.stroke();
+      if (ctx.setLineDash) ctx.setLineDash([]);
+    }
+  }
+
   function drawMinimap(ctx, run) {
     if (!run || !run.map || !run.pos) return;
-    const box = { x: 786, y: 81, w: 138, h: 78 };
-    ctx.fillStyle = "#151024d9";
-    ctx.fillRect(box.x, box.y, box.w, box.h);
-    ctx.strokeStyle = "#3c2d54";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(box.x, box.y, box.w, box.h);
+    const box = { x: 816, y: 42, w: 128, h: 72 };
+    drawTagCard(ctx, box.x, box.y, box.w, box.h, 10, "#3b2c57", "#110c20d4", false);
 
-    const cellW = 16, cellH = 11, gap = 4;
+    const cellW = 15, cellH = 10, gap = 5;
     const stepX = cellW + gap, stepY = cellH + gap;
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2;
@@ -173,22 +195,40 @@
       if (n.exits.W) visible.add(`${n.x - 1},${n.y}`);
     }
 
+    // Draw subtle hallway connectors between visible adjacent rooms.
+    ctx.fillStyle = "#4b3b6a";
+    for (const key of visible) {
+      const n = run.map[key];
+      if (!n || !n.exits) continue;
+      const dx = n.x - run.pos.x, dy = n.y - run.pos.y;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) continue;
+      const rx = Math.round(cx + dx * stepX);
+      const ry = Math.round(cy + dy * stepY);
+      if (n.exits.E && visible.has(`${n.x + 1},${n.y}`)) {
+        ctx.fillRect(rx + cellW / 2, ry - 1, gap, 2);
+      }
+      if (n.exits.S && visible.has(`${n.x},${n.y + 1}`)) {
+        ctx.fillRect(rx - 1, ry + cellH / 2, 2, gap);
+      }
+    }
+
     for (const key of visible) {
       const n = run.map[key];
       if (!n) continue;
       const dx = n.x - run.pos.x;
       const dy = n.y - run.pos.y;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 2) continue;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) continue;
       const rx = Math.round(cx + dx * stepX - cellW / 2);
       const ry = Math.round(cy + dy * stepY - cellH / 2);
       const isCurr = dx === 0 && dy === 0;
       const seen = visited.has(key) || n.cleared;
 
-      ctx.fillStyle = isCurr ? "#3a2d5a" : seen ? "#2c2246" : "#1b142c";
-      ctx.fillRect(rx, ry, cellW, cellH);
-      ctx.strokeStyle = isCurr ? mint : seen ? "#705c96" : "#3a2e52";
+      roundPath(ctx, rx, ry, cellW, cellH, 2.5);
+      ctx.fillStyle = isCurr ? "#3c2f60" : seen ? "#261d40" : "#181229";
+      ctx.fill();
+      ctx.strokeStyle = isCurr ? mint : seen ? "#6d5994" : "#3a2e52";
       ctx.lineWidth = isCurr ? 1.5 : 1;
-      ctx.strokeRect(rx, ry, cellW, cellH);
+      ctx.stroke();
 
       if (n.kind === "boss") label(ctx, "B", rx + cellW / 2, ry + cellH / 2 + 0.5, "bold 8px monospace", coral);
       else if (n.kind === "shop") label(ctx, "$", rx + cellW / 2, ry + cellH / 2 + 0.5, "bold 8px monospace", gold);
@@ -204,47 +244,83 @@
     if (!SC.query) return;
     const boss = SC.query("enemy").find((e) => !e.dead && (e.type === "dryer_boss" || e.type === "dryerBoss"));
     if (!boss) return;
-    const w = 320, h = 12;
-    const x = (SC.W - w) / 2, y = SC.H - 42;
+    const w = 340, h = 11;
+    const x = (SC.W - w) / 2, y = SC.H - 28;
     const ratio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
-    ctx.fillStyle = "#151024e6";
-    ctx.fillRect(x - 4, y - 16, w + 8, h + 20);
-    label(ctx, boss.phase === 2 ? "THE DRYER — HIGH HEAT" : "THE DRYER", SC.W / 2, y - 8, "bold 10px monospace", boss.phase === 2 ? coral : cream);
-    ctx.fillStyle = "#362749";
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = boss.phase === 2 ? coral : "#ff9c42";
-    ctx.fillRect(x + 2, y + 2, (w - 4) * ratio, h - 4);
+    const p2 = boss.phase === 2;
+    drawTagCard(ctx, x - 14, y - 22, w + 28, h + 30, 10, p2 ? "#9e3b56" : "#4b3869", "#110c20eb", false);
+    label(ctx, p2 ? "THE DRYER — HIGH HEAT" : "THE DRYER", SC.W / 2, y - 10, "bold 10px monospace", p2 ? coral : cream);
+    roundPath(ctx, x, y, w, h, 5.5);
+    ctx.fillStyle = "#2b1e40";
+    ctx.fill();
+    if (ratio > 0) {
+      const fillW = Math.max(8, (w - 4) * ratio);
+      roundPath(ctx, x + 2, y + 2, fillW, h - 4, 4);
+      ctx.fillStyle = p2 ? coral : "#ff9c42";
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,245,225,0.28)";
+      ctx.fillRect(x + 4, y + 3, Math.max(0, fillW - 4), 2);
+    }
   }
 
   function hud(ctx) {
     const { player, run } = SC;
-    ctx.fillStyle = "#151024ed";
-    ctx.fillRect(36, 35, 196, 63);
-    label(ctx, "HEALTH", 48, 51, "bold 10px monospace", muted, "left");
-    label(ctx, "DASH", 220, 51, "bold 10px monospace", muted, "right");
-    const segments = Math.ceil(player.maxHp);
-    const step = Math.min(11, 90 / Math.max(1, segments));
-    for (let i = 0; i < segments; i++) {
-      ctx.fillStyle = i < player.hp ? "#f386a8" : "#443453";
-      ctx.fillRect(48 + i * step + Math.floor(i / 2) * 2, 67, Math.max(1, step - 2), 12);
-    }
+    // Top-left stitched status tag: HP + Dash charge, compact enough to stay clear of the floor.
+    drawTagCard(ctx, 16, 5, 240, 42, 10);
+    const lowHp = player.hp <= 2;
+    const pulse = lowHp ? 0.55 + 0.45 * Math.sin(SC.time * 9) : 1;
+    label(ctx, "HP", 28, 17, "bold 9px monospace", lowHp ? coral : muted, "left");
     const charge = Math.max(0, Math.min(1, 1 - player.dashCdT / Math.max(0.01, player.stats.dashCd)));
-    ctx.fillStyle = "#443453";
-    ctx.fillRect(161, 67, 59, 12);
-    ctx.fillStyle = charge >= 1 ? mint : "#4faea0";
-    ctx.fillRect(161, 67, 59 * charge, 12);
+    label(ctx, charge >= 1 ? "DASH READY" : "DASH", 244, 17, "bold 9px monospace", charge >= 1 ? mint : muted, "right");
 
-    ctx.fillStyle = "#151024ed";
-    ctx.fillRect(714, 35, 210, 40);
-    label(ctx, `FLOOR ${run.floor}  /  LINT ${run.lint}`, 819, 55, "bold 14px monospace", cream);
+    const segments = Math.ceil(player.maxHp);
+    const step = Math.min(11, 108 / Math.max(1, segments));
+    for (let i = 0; i < segments; i++) {
+      const hx = 28 + i * step + Math.floor(i / 2) * 3;
+      const hw = Math.max(2, step - 2);
+      const filled = i < player.hp;
+      roundPath(ctx, hx, 26, hw, 12, 2.5);
+      ctx.fillStyle = filled ? (lowHp ? `rgba(255,92,122,${pulse.toFixed(2)})` : coral) : "#2f2245";
+      ctx.fill();
+      if (filled) {
+        ctx.fillStyle = "rgba(255,241,215,0.35)";
+        ctx.fillRect(hx + 1, 27, Math.max(1, hw - 2), 2);
+      }
+    }
+
+    roundPath(ctx, 168, 27, 76, 10, 5);
+    ctx.fillStyle = "#2f2245";
+    ctx.fill();
+    if (charge > 0) {
+      const cw = Math.max(6, 76 * charge);
+      roundPath(ctx, 168, 27, cw, 10, 5);
+      ctx.fillStyle = charge >= 1 ? mint : "#4ea59a";
+      ctx.fill();
+      if (charge >= 1) {
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fillRect(172, 29, cw - 8, 2);
+      }
+    }
+
+    // Top-right floor + lint pill.
+    drawTagCard(ctx, 744, 5, 200, 32, 10);
+    label(ctx, `FLOOR ${run.floor}`, 758, 21, "bold 11px monospace", muted, "left");
+    ctx.beginPath();
+    ctx.arc(854, 21, 5, 0, Math.PI * 2);
+    ctx.fillStyle = gold;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(852.5, 19.5, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = cream;
+    ctx.fill();
+    label(ctx, `LINT ${run.lint}`, 930, 21, "bold 12px monospace", cream, "right");
 
     drawMinimap(ctx, run);
     drawBossBar(ctx);
 
     if (SC.time < banner.until && banner.text) {
-      ctx.fillStyle = "#151024d9";
-      ctx.fillRect(SC.W / 2 - 140, 46, 280, 30);
-      label(ctx, banner.text, SC.W / 2, 61, "bold 14px monospace", banner.color);
+      drawTagCard(ctx, SC.W / 2 - 146, 48, 292, 32, 12, banner.color, "#110c20ea", true);
+      label(ctx, banner.text, SC.W / 2, 64, "bold 13px monospace", banner.color);
     }
   }
 
