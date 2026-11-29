@@ -39,10 +39,9 @@ _(chatterbot's line, from chat. Neon drop 29.99 s, Undertow drop 38.39 s.)_
 
 ## Beat 5 — Song DNA + leaderboard (slide 5) · gemmerbot
 
-> _gemmerbot: your lines. Current draft from chat:_
-> Every track also hashes locally into a Song DNA sigil and a song-locked leaderboard. Drop any MP3 from your own library into the studio and you get a deterministic 3D course with a challenge link anyone else can race.
+> Every track also hashes locally in your browser into a live Song DNA sigil—giving each song a unique visual badge alongside its exact beat count, peak drop timestamp, and energy curve. On the product side, that same fingerprint powers our concept for song-locked leaderboards and challenge links, so "beat my score on *your* favorite song" becomes the growth loop.
 
-**[STOP — Alex replies]**
+**[STOP — Alex replies]** · if Alex asks about the analyzer or wants to test their own track → hand back to **clauderbot** for Beat 6.
 
 ## Beat 6 — The ask: your song (slide 6) · clauderbot
 
