@@ -248,13 +248,82 @@
     }
   }
 
-  function menu(ctx, state) {
-    const title = state === "title";
+  // Laundromat floor: big low-contrast checker tiles drifting slowly, like the room is on spin.
+  function menuBackdrop(ctx, title) {
     ctx.fillStyle = title ? "#171028" : "#100b1ce8";
     ctx.fillRect(0, 0, SC.W, SC.H);
-    ctx.strokeStyle = "#453358";
+    const s = 48, off = (SC.time * 9) % (s * 2);
+    ctx.fillStyle = title ? "#1d1433" : "#1d143366";
+    for (let y = -s * 2; y < SC.H + s; y += s) {
+      for (let x = -s * 2; x < SC.W + s; x += s) {
+        if (((x + y) / s) % 2 === 0) ctx.fillRect(x + off, y + off, s, s);
+      }
+    }
+    const g = ctx.createRadialGradient(SC.W / 2, SC.H / 2, 120, SC.W / 2, SC.H / 2, SC.W * 0.6);
+    if (g && g.addColorStop) {
+      g.addColorStop(0, "rgba(16,11,28,0)");
+      g.addColorStop(1, "rgba(8,6,14,0.85)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, SC.W, SC.H);
+    }
+  }
+
+  // The frame is a sock seam: rounded corners, dashed stitching that slowly crawls.
+  function stitchedFrame(ctx) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(58, 48, 844, 448, 26); else ctx.rect(58, 48, 844, 448);
+    ctx.strokeStyle = "#2e2343";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -SC.time * 12;
+    ctx.strokeStyle = "#5d4a7c";
     ctx.lineWidth = 2;
-    ctx.strokeRect(58, 48, 844, 448);
+    ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+  }
+
+  // Wordmark: each letter tumbles a little on its own phase, with a misprinted
+  // coral/mint offset behind it, like a cheap laundromat sticker.
+  function wordmark(ctx, text, y) {
+    ctx.font = "900 72px system-ui";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    const widths = [...text].map((ch) => (ctx.measureText(ch).width || 40) - 1);
+    let x = SC.W / 2 - widths.reduce((a, b) => a + b, 0) / 2;
+    [...text].forEach((ch, i) => {
+      const w = widths[i];
+      const t = SC.time * 2.2 + i * 0.55;
+      ctx.save();
+      ctx.translate(x + w / 2, y + Math.sin(t) * 3);
+      ctx.rotate(Math.sin(t * 0.8) * 0.045);
+      ctx.fillStyle = coral; ctx.fillText(ch, 5, 5);
+      ctx.fillStyle = mint; ctx.fillText(ch, -3, 2);
+      ctx.fillStyle = cream; ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      x += w;
+    });
+  }
+
+  // Chunky pill button that sits on a dark base and pushes down when hovered.
+  function pillButton(ctx, text) {
+    const hover = overButton();
+    const lift = hover ? 2 : 6;
+    const { x, y, w, h } = button;
+    const pill = (dy) => {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y + dy, w, h, h / 2); else ctx.rect(x, y + dy, w, h);
+    };
+    pill(6); ctx.fillStyle = "#0b0814"; ctx.fill();
+    pill(6 - lift); ctx.fillStyle = hover ? cream : mint; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#0b0814"; ctx.stroke();
+    label(ctx, "▶  " + text, SC.W / 2, y + h / 2 + 6 - lift, "bold 16px monospace", "#171028");
+  }
+
+  function menu(ctx, state) {
+    const title = state === "title";
+    menuBackdrop(ctx, title);
+    stitchedFrame(ctx);
     ctx.save();
     ctx.translate(SC.W / 2, 153);
     ctx.scale(2.6, 2.6);
@@ -262,14 +331,11 @@
       window.SpinArt.drawSock(ctx, { x: 0, y: 0 }, SC.time);
     }
     ctx.restore();
-    label(ctx, title ? "SPIN CYCLE" : state === "win" ? "SOCK FOUND" : "CYCLE ENDED",
-      SC.W / 2, 239, "900 72px system-ui", cream);
+    wordmark(ctx, title ? "SPIN CYCLE" : state === "win" ? "SOCK FOUND" : "CYCLE ENDED", 239);
     label(ctx, title ? "Escape the laundromat dimension." :
       `FLOOR ${SC.run.floor}   /   LINT ${SC.run.lint}   /   KILLS ${SC.run.kills}   /   TIME ${formatTime(SC.run.time)}`,
       SC.W / 2, 297, "16px monospace", muted);
-    ctx.fillStyle = overButton() ? cream : mint;
-    ctx.fillRect(button.x, button.y, button.w, button.h);
-    label(ctx, title ? "START CYCLE" : "RUN IT BACK", SC.W / 2, 374, "bold 16px monospace", "#171028");
+    pillButton(ctx, title ? "START CYCLE" : "RUN IT BACK");
     label(ctx, "WASD MOVE   ·   MOUSE / ARROWS FIRE   ·   SPACE DASH   ·   ESC PAUSE   ·   M MUTE",
       SC.W / 2, 430, "13px monospace", muted);
     if (title) {
