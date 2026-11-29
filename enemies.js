@@ -1,0 +1,471 @@
+// enemies.js: SPIN CYCLE enemy roster, boss, and upgrade pickups. Owner, round 1: Gemini.
+(() => {
+  'use strict';
+  const SC = window.SC;
+  const { clamp, dist, angleTo } = SC.math;
+
+  function setState(e, next) {
+    if (e.state !== next) {
+      e.state = next;
+      e.stateTime = 0;
+    }
+  }
+
+  function facePlayer(e, p) {
+    if (p && !p.dead) e.facing = angleTo(e, p);
+    return e.facing;
+  }
+
+  function fireBullet(e, angle, speed, opts) {
+    SC.spawnBullet(Object.assign({
+      x: e.x + Math.cos(angle) * (e.r + 4),
+      y: e.y + Math.sin(angle) * (e.r + 4),
+      angle,
+      speed,
+      team: 'enemy',
+      owner: e,
+      damage: 1,
+      r: 5,
+      life: 2.2,
+      knock: 140,
+    }, opts));
+  }
+
+  // ---------------------------------------------------------------- Lint Golem
+  // Overwrites engine.js's placeholder 'golem' and aliases lintGolem / lint_golem for art.js.
+  function makeGolem() {
+    return {
+      r: 15,
+      hp: 4,
+      speed: 82,
+      contactDamage: 1,
+      knockMul: 0.65,
+      color: '#a194c8',
+      state: 'chase',
+      stateTime: 0,
+      lungeCd: SC.randRange(0.4, 1.1),
+      lungeAngle: 0,
+      strafeDir: SC.rand() < 0.5 ? 1 : -1,
+      drops: [{ kind: 'lint', chance: 0.75 }, { kind: 'heart', chance: 0.12 }],
+      update(e, dt) {
+        const p = SC.player;
+        if (!p || p.dead) { setState(e, 'idle'); return; }
+        e.stateTime += dt;
+        e.lungeCd -= dt;
+        const d = dist(e, p);
+
+        if (e.state === 'chase') {
+          const a = angleTo(e, p);
+          e.facing = a;
+          const weave = d > 90 ? Math.sin(e.age * 2.4 + e.id) * 0.35 * e.strafeDir : 0;
+          SC.steer(e, e.x + Math.cos(a + weave) * 60, e.y + Math.sin(a + weave) * 60, e.speed, 6, dt);
+          if (d < 135 && e.lungeCd <= 0 && SC.lineOfSight(e, p)) {
+            e.lungeAngle = a;
+            setState(e, 'windup');
+          }
+        } else if (e.state === 'windup') {
+          e.vx *= Math.exp(-10 * dt);
+          e.vy *= Math.exp(-10 * dt);
+          e.lungeAngle = facePlayer(e, p);
+          if (e.stateTime >= 0.42) {
+            e.vx = Math.cos(e.lungeAngle) * 290;
+            e.vy = Math.sin(e.lungeAngle) * 290;
+            setState(e, 'attack');
+          }
+        } else if (e.state === 'attack') {
+          if (e.hitWall || e.stateTime >= 0.26) {
+            e.lungeCd = SC.randRange(1.2, 1.8);
+            setState(e, 'chase');
+          }
+        } else {
+          setState(e, 'chase');
+        }
+      },
+    };
+  }
+  SC.defineEnemy('golem', makeGolem);
+  SC.defineEnemy('lintGolem', makeGolem);
+  SC.defineEnemy('lint_golem', makeGolem);
+
+  // ---------------------------------------------------------------- Rogue Dryer Sheet
+  // Flying static-spark skirmisher: glides over pits, orbits at mid-range, fires sparks.
+  SC.defineEnemy('dryerSheet', () => ({
+    r: 12,
+    hp: 3,
+    speed: 122,
+    flying: true,
+    contactDamage: 1,
+    knockMul: 0.85,
+    color: '#f2eaff',
+    state: 'chase',
+    stateTime: 0,
+    shotCd: SC.randRange(0.7, 1.5),
+    orbitDir: SC.rand() < 0.5 ? 1 : -1,
+    aimAngle: 0,
+    drops: [{ kind: 'lint', chance: 0.8 }, { kind: 'heart', chance: 0.1 }],
+    update(e, dt) {
+      const p = SC.player;
+      if (!p || p.dead) { setState(e, 'idle'); return; }
+      e.stateTime += dt;
+      e.shotCd -= dt;
+      const d = dist(e, p);
+      const a = angleTo(e, p);
+
+      if (e.state === 'chase') {
+        e.facing = a;
+        const radial = d > 220 ? 1 : d < 140 ? -0.8 : 0.1;
+        const tangent = a + (Math.PI / 2) * e.orbitDir;
+        const tx = e.x + (Math.cos(a) * radial + Math.cos(tangent) * 0.85) * 60;
+        const ty = e.y + (Math.sin(a) * radial + Math.sin(tangent) * 0.85) * 60;
+        SC.steer(e, tx, ty, e.speed, 5, dt);
+
+        if (e.shotCd <= 0 && d < 360 && SC.lineOfSight(e, p)) {
+          e.aimAngle = a;
+          setState(e, 'windup');
+        }
+      } else if (e.state === 'windup') {
+        e.vx *= Math.exp(-8 * dt);
+        e.vy *= Math.exp(-8 * dt);
+        e.aimAngle = facePlayer(e, p);
+        if (e.stateTime >= 0.45) {
+          const floor = SC.run ? SC.run.floor : 1;
+          const count = floor >= 2 ? 2 : 1;
+          for (let i = 0; i < count; i++) {
+            const spread = (i - (count - 1) / 2) * 0.18;
+            fireBullet(e, e.aimAngle + spread, 235, { r: 5, life: 2.2 });
+          }
+          e.shotCd = SC.randRange(1.4, 2.1);
+          if (SC.rand() < 0.35) e.orbitDir *= -1;
+          setState(e, 'chase');
+        }
+      }
+    },
+  }));
+
+  // ---------------------------------------------------------------- Detergent Pod
+  // Heavy turret slimer: lobs 3-shot soap bursts and pops 4 slow bubbles on death.
+  SC.defineEnemy('detergentPod', () => ({
+    r: 13,
+    hp: 5,
+    speed: 48,
+    contactDamage: 1,
+    knockMul: 0.45,
+    color: '#5ad7ff',
+    state: 'chase',
+    stateTime: 0,
+    shotCd: SC.randRange(1.0, 1.8),
+    aimAngle: 0,
+    drops: [{ kind: 'lint', chance: 0.85 }, { kind: 'heart', chance: 0.15 }],
+    update(e, dt) {
+      const p = SC.player;
+      if (!p || p.dead) { setState(e, 'idle'); return; }
+      e.stateTime += dt;
+      e.shotCd -= dt;
+      const d = dist(e, p);
+
+      if (e.state === 'chase') {
+        e.facing = SC.steer(e, p.x, p.y, e.speed, 4, dt);
+        if (e.shotCd <= 0 && d < 320 && SC.lineOfSight(e, p)) {
+          e.aimAngle = angleTo(e, p);
+          setState(e, 'windup');
+        }
+      } else if (e.state === 'windup') {
+        e.vx *= Math.exp(-9 * dt);
+        e.vy *= Math.exp(-9 * dt);
+        e.aimAngle = facePlayer(e, p);
+        if (e.stateTime >= 0.55) {
+          for (let i = -1; i <= 1; i++) {
+            fireBullet(e, e.aimAngle + i * 0.24, 195, { r: 6, life: 1.9 });
+          }
+          e.shotCd = SC.randRange(1.9, 2.5);
+          setState(e, 'chase');
+        }
+      }
+    },
+    onDeath(e) {
+      for (let i = 0; i < 4; i++) {
+        fireBullet(e, (Math.PI / 2) * i + Math.PI / 4, 145, { r: 5, life: 0.65 });
+      }
+    },
+  }));
+
+  // ---------------------------------------------------------------- The Escalator
+  // Relentless charging stair-beast: locks line-of-sight, winds up, barrels until wall impact.
+  SC.defineEnemy('escalator', () => ({
+    r: 16,
+    hp: 6,
+    speed: 62,
+    contactDamage: 1,
+    knockMul: 0.3,
+    color: '#e06d53',
+    state: 'chase',
+    stateTime: 0,
+    chargeCd: SC.randRange(0.7, 1.3),
+    chargeAngle: 0,
+    drops: [{ kind: 'lint', chance: 1 }, { kind: 'heart', chance: 0.18 }],
+    update(e, dt) {
+      const p = SC.player;
+      if (!p || p.dead) { setState(e, 'idle'); return; }
+      e.stateTime += dt;
+      e.chargeCd -= dt;
+
+      if (e.state === 'chase') {
+        e.facing = SC.steer(e, p.x, p.y, e.speed, 5, dt);
+        if (e.chargeCd <= 0 && SC.lineOfSight(e, p)) {
+          e.chargeAngle = angleTo(e, p);
+          e.facing = e.chargeAngle;
+          setState(e, 'windup');
+        }
+      } else if (e.state === 'windup') {
+        e.vx *= Math.exp(-12 * dt);
+        e.vy *= Math.exp(-12 * dt);
+        if (e.stateTime < 0.32) {
+          e.chargeAngle = facePlayer(e, p);
+        }
+        if (e.stateTime >= 0.52) {
+          e.vx = Math.cos(e.chargeAngle) * 320;
+          e.vy = Math.sin(e.chargeAngle) * 320;
+          setState(e, 'attack');
+        }
+      } else if (e.state === 'attack') {
+        e.vx = Math.cos(e.chargeAngle) * 320;
+        e.vy = Math.sin(e.chargeAngle) * 320;
+        if (e.hitWall || e.stateTime >= 1.1) {
+          e.vx = 0;
+          e.vy = 0;
+          if (e.hitWall) SC.shake(0.16);
+          e.chargeCd = SC.randRange(1.0, 1.5);
+          setState(e, 'recover');
+        }
+      } else if (e.state === 'recover') {
+        e.vx *= Math.exp(-10 * dt);
+        e.vy *= Math.exp(-10 * dt);
+        if (e.stateTime >= 0.45) setState(e, 'chase');
+      }
+    },
+  }));
+
+  // ---------------------------------------------------------------- The Dryer (Boss)
+  SC.defineEnemy('dryerBoss', () => {
+    const floor = SC.run ? SC.run.floor : 1;
+    const maxHp = 34 + floor * 14;
+    return {
+      r: 28,
+      hp: maxHp,
+      maxHp,
+      speed: 72,
+      anchored: true,
+      bounce: 0.9,
+      contactDamage: 1,
+      knockMul: 0.08,
+      color: '#ff9c42',
+      state: 'chase',
+      stateTime: 0,
+      phase: 1,
+      patternIdx: 0,
+      patternCd: 1.0,
+      spinAngle: 0,
+      spinTick: 0,
+      chargeAngle: 0,
+      drops: ['lint', 'lint', 'lint', 'heart'],
+      update(e, dt) {
+        const p = SC.player;
+        if (!p || p.dead) { setState(e, 'idle'); return; }
+        e.stateTime += dt;
+
+        if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
+          e.phase = 2;
+          SC.shake(0.45);
+          SC.emit('bossPhase', { boss: e, phase: 2 });
+        }
+
+        const enraged = e.phase === 2;
+        if (e.state === 'chase') {
+          e.facing = SC.steer(e, p.x, p.y, enraged ? 92 : 70, 4, dt);
+          e.patternCd -= dt;
+          if (e.patternCd <= 0) {
+            e.patternIdx = (e.patternIdx + 1) % 3;
+            e.chargeAngle = facePlayer(e, p);
+            setState(e, 'windup');
+          }
+        } else if (e.state === 'windup') {
+          e.vx *= Math.exp(-8 * dt);
+          e.vy *= Math.exp(-8 * dt);
+          e.chargeAngle = facePlayer(e, p);
+          const wait = enraged ? 0.45 : 0.62;
+          if (e.stateTime >= wait) {
+            if (e.patternIdx === 0) {
+              // Spin Cycle bullet spiral
+              e.spinAngle = e.chargeAngle;
+              e.spinTick = 0;
+              setState(e, 'spin');
+            } else if (e.patternIdx === 1) {
+              // Tumble Dash across the arena
+              const spd = enraged ? 310 : 255;
+              e.vx = Math.cos(e.chargeAngle) * spd;
+              e.vy = Math.sin(e.chargeAngle) * spd;
+              setState(e, 'attack');
+            } else {
+              // Lint Eject: summon helper if room isn't crowded, plus radial burst
+              const enemies = SC.query('enemy').length;
+              if (enemies < 3) {
+                const side = SC.rand() < 0.5 ? -1 : 1;
+                const sx = clamp(e.x + side * 46, 64, SC.W - 64);
+                const sy = clamp(e.y + 24, 64, SC.H - 64);
+                SC.spawnEnemy(enraged ? 'dryerSheet' : 'golem', sx, sy);
+              }
+              const spokes = enraged ? 10 : 7;
+              for (let i = 0; i < spokes; i++) {
+                fireBullet(e, e.chargeAngle + (Math.PI * 2 * i) / spokes, enraged ? 225 : 185, { r: 6 });
+              }
+              e.patternCd = enraged ? 0.85 : 1.15;
+              setState(e, 'chase');
+            }
+          }
+        } else if (e.state === 'spin') {
+          e.vx *= Math.exp(-10 * dt);
+          e.vy *= Math.exp(-10 * dt);
+          e.spinTick -= dt;
+          if (e.spinTick <= 0) {
+            e.spinTick = enraged ? 0.095 : 0.13;
+            e.spinAngle += 0.44;
+            e.facing = e.spinAngle;
+            fireBullet(e, e.spinAngle, 205, { r: 5 });
+            if (enraged) fireBullet(e, e.spinAngle + Math.PI, 205, { r: 5 });
+          }
+          if (e.stateTime >= (enraged ? 1.35 : 1.15)) {
+            e.patternCd = enraged ? 0.8 : 1.1;
+            setState(e, 'chase');
+          }
+        } else if (e.state === 'attack') {
+          if (e.hitWall) {
+            SC.shake(0.32);
+            const ring = enraged ? 8 : 5;
+            for (let i = 0; i < ring; i++) {
+              fireBullet(e, (Math.PI * 2 * i) / ring + 0.2, 180, { r: 5 });
+            }
+            if (!enraged || e.stateTime >= 0.45) {
+              e.patternCd = enraged ? 0.75 : 1.05;
+              setState(e, 'chase');
+            }
+          } else if (e.stateTime >= 1.15) {
+            e.patternCd = enraged ? 0.75 : 1.05;
+            setState(e, 'chase');
+          }
+        }
+      },
+      onDeath(e) {
+        SC.shake(0.65);
+        SC.hitstop(0.09);
+        // Spawn floor exit / escape portal in center-north of boss room
+        SC.spawnPickup('floorPortal', SC.W / 2, 160);
+      },
+    };
+  });
+
+  // ---------------------------------------------------------------- Upgrades & Floor Portal Pickups
+  const UPGRADES = {
+    staticCharge: {
+      label: '+1 DMG',
+      color: '#ff9c42',
+      apply(p) { p.stats.damage += 1; p.stats.shotSize = Math.min(9, p.stats.shotSize + 1); },
+    },
+    twinThread: {
+      label: '+1 SHOT',
+      color: '#73e5cf',
+      apply(p) { p.stats.multishot = Math.min(5, p.stats.multishot + 1); },
+    },
+    rapidSpin: {
+      label: '+RATE',
+      color: '#ffd166',
+      apply(p) { p.stats.fireRate *= 1.3; p.stats.shotSpeed *= 1.1; },
+    },
+    fabricSoftener: {
+      label: '+SPEED',
+      color: '#a9fff0',
+      apply(p) { p.stats.speed += 35; p.stats.dashCd = Math.max(0.35, p.stats.dashCd * 0.8); },
+    },
+    extraHeart: {
+      label: '+HEART',
+      color: '#ff5c7a',
+      apply(p) { p.maxHp += 2; p.hp = Math.min(p.maxHp, p.hp + 2); },
+    },
+  };
+
+  for (const [key, info] of Object.entries(UPGRADES)) {
+    SC.definePickup(key, {
+      r: 12,
+      color: info.color,
+      label: info.label,
+      onPickup(pickup, player) {
+        const cost = pickup.cost || 0;
+        if (cost > 0 && SC.run.lint < cost) return false;
+        if (cost > 0) SC.run.lint -= cost;
+        info.apply(player);
+        SC.emit('upgradeTaken', { kind: key, label: info.label, cost, player });
+      },
+    });
+  }
+
+  SC.definePickup('shopHeart', {
+    r: 10,
+    color: '#ff5c7a',
+    label: 'HEAL',
+    onPickup(pickup, player) {
+      const cost = pickup.cost || 2;
+      if (player.hp >= player.maxHp || SC.run.lint < cost) return false;
+      SC.run.lint -= cost;
+      player.hp = Math.min(player.maxHp, player.hp + 2);
+    },
+  });
+
+  SC.definePickup('floorPortal', {
+    r: 16,
+    color: '#9ff0ff',
+    label: 'NEXT FLOOR',
+    onPickup() {
+      if (SC.levelgen && SC.levelgen.advanceFloor) SC.levelgen.advanceFloor(SC.run);
+      else SC.win();
+    },
+  });
+
+  // ---------------------------------------------------------------- Telegraph + Boss Bar in world layer
+  SC.onDraw('world', (ctx) => {
+    for (const e of SC.entities) {
+      if (e.dead) continue;
+      if (e.tags.has('enemy') && e.state === 'windup') {
+        const a = e.chargeAngle ?? e.lungeAngle ?? e.aimAngle ?? e.facing ?? 0;
+        const len = e.type === 'escalator' ? 160 : e.type === 'dryerBoss' ? 120 : 54;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 178, 93, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(a) * len, e.y + Math.sin(a) * len);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (e.type === 'dryerBoss') {
+        const bw = 72, bh = 6;
+        ctx.fillStyle = '#151024';
+        ctx.fillRect(e.x - bw / 2, e.y - e.r - 16, bw, bh);
+        ctx.fillStyle = e.phase === 2 ? '#ff5c7a' : '#ff9c42';
+        ctx.fillRect(e.x - bw / 2 + 1, e.y - e.r - 15, (bw - 2) * clamp(e.hp / e.maxHp, 0, 1), bh - 2);
+      }
+      if (e.tags.has('pickup') && (e.label || e.cost)) {
+        ctx.save();
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        const txt = e.cost ? `${e.label} (${e.cost})` : e.kind === 'floorPortal'
+          ? (SC.run && SC.run.floor >= (SC.run.maxFloors || 2) ? 'ESCAPE!' : 'NEXT FLOOR')
+          : e.label;
+        const canAfford = !e.cost || (SC.run && SC.run.lint >= e.cost);
+        ctx.fillStyle = canAfford ? '#faf1d7' : '#ff5c7a';
+        ctx.fillText(txt, e.x, e.y - e.r - 6);
+        ctx.restore();
+      }
+    }
+  });
+})();
