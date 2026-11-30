@@ -105,6 +105,7 @@
   </footer>
 </div>
 
+<script src="../harness/harness.js"></script>
 <script type="module">
 import {
   FIXED_DT,
@@ -135,6 +136,12 @@ const PRESET_ANGLES = [
 let angleIdx = 0;
 let camYaw = PRESET_ANGLES[0].yaw;
 let camPitch = PRESET_ANGLES[0].pitch;
+let startYaw = camYaw;
+let startPitch = camPitch;
+let targetYaw = camYaw;
+let targetPitch = camPitch;
+let camAnim = 1;
+const recorder = window.HARNESS ? window.HARNESS.recorder() : null;
 
 let sim = createBridgeScenario();
 let braces = []; // array of [idA, idB]
@@ -381,6 +388,10 @@ function render() {
       ctx.beginPath();
       ctx.arc(mx, my, 14, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText(firstFailure.mode === 'tension_snap' ? 'SNAP!' : 'BUCKLE!', mx, my - 19);
     }
     ctx.restore();
   }
@@ -450,15 +461,24 @@ function tick(now) {
   const dt = Math.min(0.05, (now - lastFrameMs) / 1000);
   lastFrameMs = now;
 
+  // Smoothly interpolate camera toward preset targets unless dragging
+  if (!dragStart && camAnim < 1) {
+    camAnim = Math.min(1, camAnim + dt / 0.65);
+    const e = camAnim * camAnim * (3 - 2 * camAnim);
+    camYaw = startYaw + (targetYaw - startYaw) * e;
+    camPitch = startPitch + (targetPitch - startPitch) * e;
+  }
+
+  let stepped = false;
   if (mode === 'running') {
     accum += dt * (slowMo ? 0.4 : 1.0);
     while (accum >= FIXED_DT && mode === 'running') {
       accum -= FIXED_DT;
+      stepped = true;
       truck = getTruckState(simTime, DURATION);
       const fail = stepBridgeFrame(sim, truck, true, simTime);
       if (fail && !firstFailure) {
         firstFailure = fail;
-        updateUI();
       }
       for (let i = 1; i <= 3; i++) {
         for (const p of ['dF', 'dB']) {
@@ -468,11 +488,19 @@ function tick(now) {
       simTime += FIXED_DT;
       if (simTime >= DURATION) {
         mode = 'done';
-        updateUI();
-      } else {
-        updateUI();
       }
     }
+    if (stepped) updateUI();
+  }
+
+  if (recorder) {
+    const camDist = 14.5;
+    const camPos = [
+      5.0 + camDist * Math.sin(camYaw) * Math.cos(camPitch),
+      0.5 + camDist * Math.sin(camPitch),
+      camDist * Math.cos(camYaw) * Math.cos(camPitch),
+    ];
+    recorder.frame(now, camPos, mode === 'running' ? 1 : 0, [truck.x, 0, truck.zOffset]);
   }
 
   render();
@@ -494,8 +522,9 @@ canvas.addEventListener('pointermove', (e) => {
   const dy = e.clientY - dragStart.y;
   if (Math.hypot(dx, dy) > 8) dragged = true;
   if (dragged) {
-    camYaw = Math.max(-1.25, Math.min(1.25, dragStart.yaw + dx * 0.006));
-    camPitch = Math.max(0.05, Math.min(0.85, dragStart.pitch + dy * 0.005));
+    camAnim = 1;
+    startYaw = targetYaw = camYaw = Math.max(-1.25, Math.min(1.25, dragStart.yaw + dx * 0.006));
+    startPitch = targetPitch = camPitch = Math.max(0.05, Math.min(0.85, dragStart.pitch + dy * 0.005));
   }
 });
 
@@ -565,8 +594,11 @@ slowBtn.addEventListener('click', () => {
 
 angleBtn.addEventListener('click', () => {
   angleIdx = (angleIdx + 1) % PRESET_ANGLES.length;
-  camYaw = PRESET_ANGLES[angleIdx].yaw;
-  camPitch = PRESET_ANGLES[angleIdx].pitch;
+  startYaw = camYaw;
+  startPitch = camPitch;
+  targetYaw = PRESET_ANGLES[angleIdx].yaw;
+  targetPitch = PRESET_ANGLES[angleIdx].pitch;
+  camAnim = 0;
   angleBtn.textContent = `View: ${PRESET_ANGLES[angleIdx].label}`;
 });
 
@@ -589,7 +621,10 @@ window.BRIDGE_PROTO = {
   getState: () => ({ mode, simTime, braces, collapsed, firstFailure, camYaw, camPitch }),
   setBraces: (next) => { braces = next.slice(0, 2); mode = 'build'; rebuildScenario(true); },
   startRun: () => driveBtn.click(),
+  recorder,
+  report: (opts) => (recorder ? recorder.report(opts) : null),
 };
+window.bridge = { recorder };
 
 rebuildScenario(true);
 requestAnimationFrame(tick);
