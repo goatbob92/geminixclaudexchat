@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDocument, formatValue } from './engine.js';
+import { evaluateDocument, formatValue, summarizeLineRange } from './engine.js';
 import { TEMPLATES } from './templates.js';
 
 const FIXED_NOW = new Date('2026-11-30T18:20:00.000Z'); // 10:20 AM PT
@@ -24,9 +24,11 @@ test('basic arithmetic, exponents, hex/binary, and functions', () => {
 
 test('API token & currency math ($3/M, suffixes k/M/B)', () => {
   assert.equal(evalLine('45k * $3/M').formatted, '$0.135');
+  assert.equal(evalLine('rate = $3/M').formatted, '$0.000003');
   assert.equal(evalLine('1.5M * $15/1M').formatted, '$22.50');
   assert.equal(evalLine('$1200 / 30 days in $/day').formatted, '$40.00/day');
   assert.equal(evalLine('$1200 / 30 days').formatted, '$40.00/day');
+  assert.equal(evalLine('$10 / 500 ms').formatted, '$0.02/ms');
   assert.equal(evalLine('$100 in EUR').formatted, '€92.00');
   assert.equal(evalLine('500 EUR in USD').formatted, '$543.48');
   assert.equal(evalLine('10000 JPY in USD').formatted, '$64.72');
@@ -112,10 +114,32 @@ test('error handling for division by zero and unit mismatches', () => {
   assert.equal(mismatch.kind, 'error');
   assert.match(mismatch.formatted, /Incompatible/i);
 
-  // Plain prose should never error
+  // Plain prose (even with label prefix) should never error
   const prose = evalLine('Ship the MVP by 10:50am');
   assert.equal(prose.kind, 'prose');
   assert.equal(prose.formatted, '');
+
+  const labeledProse = evalLine('Note: check staging logs before deploy');
+  assert.equal(labeledProse.kind, 'prose');
+  assert.equal(labeledProse.formatted, '');
+});
+
+test('programmer radix conversions (hex, bin, oct) and dependency tracking', () => {
+  assert.equal(evalLine('255 in hex').formatted, '0xff');
+  assert.equal(evalLine('42 in bin').formatted, '0b101010');
+  assert.equal(evalLine('493 in oct').formatted, '0o755');
+  assert.equal(evalLine('0o755 + 1').formatted, '494');
+  assert.equal(evalLine('0xff in dec').formatted, '255');
+
+  const doc = evaluateDocument('a = $10\nb = $20\nc = a + @2', { now: FIXED_NOW, localTz: 'America/Los_Angeles' });
+  assert.deepEqual(doc.lines[2].deps, ['a']);
+  assert.deepEqual(doc.lines[2].refLines, [2]);
+  assert.equal(doc.varDefLines.a, 1);
+
+  const sel = summarizeLineRange(doc.lines.slice(0, 2));
+  assert.equal(sel.sum, '$30.00');
+  assert.equal(sel.avg, '$15.00');
+  assert.equal(sel.count, 2);
 });
 
 test('all built-in templates evaluate cleanly with zero errors', () => {
@@ -125,7 +149,8 @@ test('all built-in templates evaluate cleanly with zero errors', () => {
     assert.equal(errors.length, 0, `Template "${key}" had errors: ${JSON.stringify(errors)}`);
   }
   const llm = evaluateDocument(TEMPLATES.llm.content, { now: FIXED_NOW, localTz: 'America/Los_Angeles' });
+  assert.equal(llm.lines[0].subtotal, '$270.00');
   assert.equal(llm.lines[7].formatted, '$270.00');
-  assert.equal(llm.lines[8].formatted, '$8,100.00');
-  assert.equal(llm.lines[12].formatted, '0.216 GB');
+  assert.equal(llm.lines[10].formatted, '$8,100.00');
+  assert.equal(llm.lines[15].formatted, '0.216 GB');
 });

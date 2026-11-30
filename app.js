@@ -1,4 +1,4 @@
-import { evaluateDocument, formatValue } from './engine.js';
+import { evaluateDocument, formatValue, summarizeLineRange } from './engine.js';
 import { TEMPLATES } from './templates.js';
 
 const STORAGE_KEY = 'chalk_notebooks_v1';
@@ -71,12 +71,27 @@ let toastTimer = null;
 let paletteIndex = 0;
 let paletteItems = [];
 
+let hoveredLineIdx = null;
+
+function encodeBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function decodeBase64Utf8(b64) {
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 function loadState() {
   // Check URL hash snapshot first (#s=...)
   if (window.location.hash && window.location.hash.startsWith('#s=')) {
     try {
       const encoded = window.location.hash.slice(3);
-      const json = decodeURIComponent(escape(atob(encoded)));
+      const json = decodeBase64Utf8(encoded);
       const parsed = JSON.parse(json);
       if (parsed && typeof parsed.content === 'string') {
         const stored = loadStoredOnly();
@@ -186,15 +201,15 @@ function highlightLineTokens(raw, lineRes) {
     prefixHtml = `<span class="tok-var">${escapeHtml(assignMatch[1])}</span><span class="tok-op">${escapeHtml(assignMatch[2])}</span>`;
     rest = assignMatch[3];
   } else {
-    const labelMatch = !/^\s*https?:\/\//i.test(raw) && raw.match(/^(\s*[A-Za-z0-9][^:=]{0,44}:)(\s+.*)$/);
+    const labelMatch = !/^\s*https?:\/\//i.test(raw) && raw.match(/^(\s*[A-Za-z0-9][^:=]{0,120}:)(\s+.*)$/);
     if (labelMatch) {
       prefixHtml = `<span class="tok-label">${escapeHtml(labelMatch[1])}</span>`;
       rest = labelMatch[2];
     }
   }
 
-  // Highlight numbers, currencies, line refs, keywords, comments inside `rest`
-  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\b\d[\d,_.]*(?:k|K|M|B)?%?)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line)\b)|([+\-*/^=()]+)/gi;
+  // Highlight numbers, currencies, hex/bin/oct, line refs, keywords, comments inside `rest`
+  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\d[\d,_.]*(?:k|K|M|B)?%?|\b0[xbo][0-9a-fA-F_]+\b)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line|hex|bin|oct|dec)\b)|([+\-*/^=()]+)/gi;
   let out = '';
   let lastIdx = 0;
 
@@ -232,11 +247,50 @@ function measureLineHeights(rawLines) {
   return heights;
 }
 
-/* Active Cursor Line & Number Detection */
+/* Active Cursor Line, Selection Sum, Dependencies & Number Detection */
+function applyDependencyHighlights(focusIdx) {
+  const lnRows = lineNumbers.children;
+  const gtRows = gutterPane.children;
+  for (let i = 0; i < lnRows.length; i++) {
+    lnRows[i]?.classList.remove('dep-source');
+    gtRows[i]?.classList.remove('dep-source');
+  }
+  const chips = varsBar.querySelectorAll('.var-chip');
+  chips.forEach((c) => c.classList.remove('dep-active'));
+
+  const lineRes = lastEval?.lines?.[focusIdx];
+  if (!lineRes) return;
+
+  const sourceLineNums = new Set(lineRes.refLines || []);
+  const activeDeps = new Set(lineRes.deps || []);
+  for (const dep of activeDeps) {
+    const defLine = lastEval?.varDefLines?.[dep];
+    if (defLine) sourceLineNums.add(defLine);
+  }
+
+  for (const lnNum of sourceLineNums) {
+    const idx = lnNum - 1;
+    if (idx !== focusIdx && idx >= 0 && idx < lnRows.length) {
+      lnRows[idx]?.classList.add('dep-source');
+      gtRows[idx]?.classList.add('dep-source');
+    }
+  }
+
+  if (activeDeps.size > 0) {
+    chips.forEach((chip) => {
+      if (activeDeps.has(chip.dataset.varName)) {
+        chip.classList.add('dep-active');
+      }
+    });
+  }
+}
+
 function updateCursorContext() {
   const pos = editorInput.selectionStart || 0;
+  const endPos = editorInput.selectionEnd ?? pos;
   const textBefore = editorInput.value.slice(0, pos);
   activeLineIdx = textBefore.split('\n').length - 1;
+  const endLineIdx = editorInput.value.slice(0, endPos).split('\n').length - 1;
 
   // Detect number token touching cursor for live scrubbing
   const text = editorInput.value;
@@ -250,6 +304,8 @@ function updateCursorContext() {
   if (activeNumberToken) {
     scrubBar.style.display = 'inline-flex';
     scrubDrag.textContent = activeNumberToken.display;
+    const showTenths = activeNumberToken.hasDecimal || Math.abs(activeNumberToken.value) < 10;
+    scrubBar.classList.toggle('show-tenths', showTenths);
   } else {
     scrubBar.style.display = 'none';
   }
@@ -264,6 +320,20 @@ function updateCursorContext() {
     hlRows[i]?.classList.toggle('active', isAct);
     gtRows[i]?.classList.toggle('active', isAct);
   }
+
+  applyDependencyHighlights(hoveredLineIdx !== null ? hoveredLineIdx : activeLineIdx);
+
+  // Live selection sum in status bar when spanning multiple lines
+  if (lastEval && pos !== endPos && endLineIdx > activeLineIdx) {
+    const summary = summarizeLineRange(lastEval.lines.slice(activeLineIdx, endLineIdx + 1));
+    if (summary) {
+      statActiveSum.classList.add('sel-sum');
+      statActiveSum.innerHTML = `Sel ∑: <strong>${escapeHtml(summary.sum)}</strong> (${summary.count} · avg ${escapeHtml(summary.avg)})`;
+      return;
+    }
+  }
+  statActiveSum.classList.remove('sel-sum');
+  renderStatusActiveFallback(lastEval);
 }
 
 function findNumberAt(lineText, relPos, lineOffset) {
@@ -294,7 +364,7 @@ function nudgeActiveNumber(delta) {
   if (!activeNumberToken) return;
   const { numStart, numEnd, value, hasDecimal } = activeNumberToken;
   let nextVal = value + delta;
-  if (hasDecimal) {
+  if (hasDecimal || Math.abs(delta) < 1) {
     nextVal = Math.round(nextVal * 100) / 100;
   } else {
     nextVal = Math.round(nextVal);
@@ -340,13 +410,39 @@ function renderTabs() {
     }
 
     btn.addEventListener('click', () => switchSheet(sheet.id));
-    btn.addEventListener('dblclick', () => {
-      const next = prompt('Rename sheet:', sheet.title);
-      if (next && next.trim()) {
-        sheet.title = next.trim();
-        saveState();
+    btn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'tab-rename-input';
+      input.value = sheet.title;
+      label.replaceWith(input);
+      input.focus();
+      input.select();
+
+      let done = false;
+      const commit = (save) => {
+        if (done) return;
+        done = true;
+        const next = input.value.trim();
+        if (save && next) {
+          sheet.title = next;
+          saveState();
+        }
         renderTabs();
-      }
+        editorInput.focus();
+      };
+      input.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') {
+          ke.preventDefault();
+          commit(true);
+        } else if (ke.key === 'Escape') {
+          ke.preventDefault();
+          commit(false);
+        }
+      });
+      input.addEventListener('blur', () => commit(true));
+      input.addEventListener('click', (ce) => ce.stopPropagation());
     });
 
     tabsStrip.appendChild(btn);
@@ -401,6 +497,14 @@ function renderSheet() {
     const gt = document.createElement('div');
     gt.className = `gutter-row${isAct ? ' active' : ''}`;
     gt.style.height = `${h}px`;
+    gt.addEventListener('mouseenter', () => {
+      hoveredLineIdx = i;
+      applyDependencyHighlights(i);
+    });
+    gt.addEventListener('mouseleave', () => {
+      hoveredLineIdx = null;
+      applyDependencyHighlights(activeLineIdx);
+    });
 
     if (lineRes?.kind === 'divider') {
       const divRule = document.createElement('div');
@@ -475,6 +579,7 @@ function renderVariablesBar(vars) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'var-chip';
+    chip.dataset.varName = name;
     chip.title = `Insert "${name}" at cursor`;
     chip.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(formatValue(val))}</span>`;
     chip.addEventListener('mousedown', (e) => {
@@ -485,12 +590,11 @@ function renderVariablesBar(vars) {
   }
 }
 
-function renderStatusStats(docEval) {
-  const totalLines = docEval.lines.length;
-  const varCount = Object.keys(docEval.variables).length;
-  statLines.innerHTML = `<strong>${totalLines}</strong> lines`;
-  statVars.innerHTML = `<strong>${varCount}</strong> vars`;
-
+function renderStatusActiveFallback(docEval) {
+  if (!docEval) {
+    statActiveSum.textContent = '';
+    return;
+  }
   const lastAgg = [...docEval.lines].reverse().find((l) => l.kind === 'aggregate' && l.formatted);
   const lastResult = [...docEval.lines].reverse().find((l) => l.value && l.formatted);
   if (lastAgg) {
@@ -500,6 +604,14 @@ function renderStatusStats(docEval) {
   } else {
     statActiveSum.textContent = '';
   }
+}
+
+function renderStatusStats(docEval) {
+  const totalLines = docEval.lines.length;
+  const varCount = Object.keys(docEval.variables).length;
+  statLines.innerHTML = `<strong>${totalLines}</strong> lines`;
+  statVars.innerHTML = `<strong>${varCount}</strong> vars`;
+  renderStatusActiveFallback(docEval);
 }
 
 /* Editing & Sheet Operations */
@@ -551,6 +663,7 @@ function createSheet(title = null, content = '') {
 }
 
 function switchSheet(id) {
+  if (state.activeId === id) return;
   state.activeId = id;
   saveState();
   renderTabs();
@@ -638,6 +751,14 @@ function getPaletteActions() {
     hint: 'Action',
     run: () => createSheet(),
   });
+  actions.push({
+    label: 'Duplicate Active Sheet',
+    hint: 'Action',
+    run: () => {
+      const cur = getActiveSheet();
+      createSheet(`${cur.title} (Copy)`, cur.content);
+    },
+  });
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
     actions.push({
       label: `Open Template: ${tpl.title}`,
@@ -697,7 +818,11 @@ function renderPalette(query) {
 /* Event Bindings */
 editorInput.addEventListener('input', handleEditorInput);
 editorInput.addEventListener('click', updateCursorContext);
+editorInput.addEventListener('mouseup', updateCursorContext);
 editorInput.addEventListener('keyup', updateCursorContext);
+document.addEventListener('selectionchange', () => {
+  if (document.activeElement === editorInput) updateCursorContext();
+});
 
 editorInput.addEventListener('keydown', (e) => {
   // Tab inserts 2 spaces
@@ -742,7 +867,8 @@ window.addEventListener('mousemove', (e) => {
   if (steps !== scrubAccum) {
     const diff = steps - scrubAccum;
     scrubAccum = steps;
-    nudgeActiveNumber(diff);
+    const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+    nudgeActiveNumber(diff * mult);
   }
 });
 window.addEventListener('mouseup', () => {
@@ -798,7 +924,7 @@ copyMarkdownBtn.addEventListener('click', () => {
 copyLinkBtn.addEventListener('click', () => {
   const sheet = getActiveSheet();
   const payload = JSON.stringify({ title: sheet.title, content: sheet.content });
-  const encoded = btoa(unescape(encodeURIComponent(payload)));
+  const encoded = encodeBase64Utf8(payload);
   const url = `${window.location.origin}${window.location.pathname}#s=${encoded}`;
   copyText(url);
   showToast('Copied shareable URL');
