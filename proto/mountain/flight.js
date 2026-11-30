@@ -16,7 +16,7 @@ const cruise = 23;
 const sinkRate = 0.22;
 const ridgeEnd = 107;
 const cutFloor = 0.72;
-const cutExitFloor = 1.83;
+const cutExitFloor = 1.4;
 const cutCeiling = 2.65;
 const passFloor = 2.65;
 const gate = 93;
@@ -338,7 +338,7 @@ canvas.addEventListener('pointermove', event => {
   if (event.pointerId !== pointer) return;
   drag = clamp((event.clientX - originX) / 50, -1, 1);
   const vertical = event.clientY - originY;
-  dragPitch = Math.sign(vertical) * clamp((Math.abs(vertical) - 7) / 48, 0, 1);
+  dragPitch = Math.abs(vertical) < 7 ? 0 : clamp(vertical / 55, -1, 1);
 });
 canvas.addEventListener('lostpointercapture', () => {
   pointer = null;
