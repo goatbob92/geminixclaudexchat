@@ -352,13 +352,13 @@ function project(x, y, z, w, h) {
   const rz = cy * sinP + rz1 * cosP;
 
   const isPortrait = w < h;
-  const camDist = isPortrait ? 12.2 : 13.4;
+  const camDist = isPortrait ? 15.8 : 13.4;
   const zDepth = camDist + rz;
-  const fov = isPortrait ? w * 1.18 : Math.min(w * 0.96, h * 1.52);
+  const fov = isPortrait ? w * 1.04 : Math.min(w * 0.96, h * 1.52);
   const scale = fov / Math.max(2, zDepth);
   return {
     sx: w * 0.5 + rx * scale,
-    sy: h * 0.52 - ry * scale,
+    sy: h * (isPortrait ? 0.47 : 0.52) - ry * scale,
     depth: zDepth,
     scale,
   };
@@ -529,10 +529,10 @@ function render() {
   ctx.moveTo(shiftF.sx, shiftF.sy);
   ctx.lineTo(shiftB.sx, shiftB.sy);
   ctx.stroke();
-  ctx.fillStyle = 'rgba(253, 230, 138, 0.85)';
+  ctx.fillStyle = 'rgba(253, 230, 138, 0.9)';
   ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('SHIFT → FAR', shiftB.sx, shiftB.sy - 6);
+  ctx.fillText('SHIFT → FAR', shiftF.sx, shiftF.sy + 14);
   ctx.restore();
 
   // Sort members painter's order (far to near)
