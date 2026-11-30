@@ -6,9 +6,13 @@ const status = document.querySelector('#status');
 const fly = document.querySelector('#fly');
 const seed = 42;
 const hz = 60;
-const speed = 23;
+const cruise = 23;
+const ridgeEnd = 107;
+const cutFloor = 0.72;
+const cutCeiling = 2.65;
+const passFloor = 2.65;
 const gate = 93;
-const finish = 169;
+const finish = 144;
 const walls = [[-2.45, 0.85], [3.1, 7.5]];
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const noise = (x, z) => {
@@ -16,9 +20,11 @@ const noise = (x, z) => {
   return n - Math.floor(n);
 };
 
-let width, height, focal, x, velocity, camera, tick, elapsed, active, shortcut, recorder, inputs;
+let width, height, focal, x, velocity, camera, tick, active, shortcut, recorder, inputs;
+let distance, altitude, speed, pitch, cameraAltitude;
 let pointer = null;
 let drag = 0;
+let dragPitch = 0;
 let previousTime;
 let accumulator = 0;
 const keys = new Set();
@@ -27,7 +33,10 @@ function reset() {
   x = -4.3;
   velocity = 0;
   camera = x;
-  tick = elapsed = accumulator = 0;
+  distance = pitch = 0;
+  altitude = cameraAltitude = 3.5;
+  speed = cruise;
+  tick = accumulator = 0;
   previousTime = undefined;
   active = shortcut = false;
   recorder = HARNESS.recorder();
@@ -39,7 +48,7 @@ function start() {
   reset();
   active = true;
   fly.hidden = true;
-  status.textContent = 'Blue · Wide pass     Gold · Shortcut';
+  status.textContent = 'Flare up for the high pass. Dive down for the low cut.';
 }
 
 function stop(message) {
@@ -49,22 +58,42 @@ function stop(message) {
   fly.hidden = false;
 }
 
-function step(input) {
-  inputs.push(input);
-  velocity += (input * 10 - velocity) * 0.12;
+function step(input, pitchInput) {
+  inputs.push([input, pitchInput]);
+  velocity += (input * 9 - velocity) * 0.12;
   x = clamp(x + velocity / hz, -8.5, 6.8);
+  pitch += (pitchInput - pitch) * 0.055;
+  speed += (cruise + pitch * 12 - speed) * 0.035;
+  altitude += (-pitch * 2.8 + (3.5 - altitude) * 0.24) / hz;
   camera += (x - camera) * 0.055;
+  cameraAltitude += (altitude - cameraAltitude) * 0.04;
+  distance += speed / hz;
   tick++;
-  const distance = tick * speed / hz;
-  if (distance >= gate && distance < gate + 7) {
-    if (walls.some(([left, right]) => x > left - 0.25 && x < right + 0.25)) {
-      stop('Clipped the ridge. Line up with the blue or gold flags before you reach it.');
+
+  if (altitude < 0.32) {
+    stop('Hit the slope. Release the dive or flare up sooner.');
+    return;
+  }
+  if (distance >= gate && distance < ridgeEnd) {
+    const inCut = x > 1.05 && x < 2.9;
+    if (inCut) {
+      if (altitude < cutFloor + 0.18 || altitude > cutCeiling - 0.18) {
+        stop(altitude > cutCeiling - 0.18
+          ? 'Clipped the arch. Dive earlier to get under it.'
+          : 'Hit the lip. Ease out of the dive sooner.');
+        return;
+      }
+      shortcut = true;
+    } else if (x >= -2.7) {
+      stop('Clipped the ridge. Line up sooner.');
+      return;
+    } else if (altitude < passFloor + 0.18) {
+      stop('Hit the high pass. Flare before the ridge.');
       return;
     }
-    shortcut = x > 1.1 && x < 2.85;
   }
-  if (distance >= (shortcut ? finish - 23 : finish)) {
-    stop((shortcut ? 'Shortcut' : 'Wide pass') + ' · ' + (tick / hz).toFixed(2) + ' s');
+  if (distance >= finish) {
+    stop((shortcut ? 'Low cut' : 'High pass') + ' · ' + (tick / hz).toFixed(2) + ' s');
   }
 }
 
@@ -74,7 +103,7 @@ function terrainY(x, z) {
 
 function render(distance) {
   const horizon = height * 0.38;
-  const cameraY = 6 - distance * 0.047;
+  const cameraY = cameraAltitude + 2.5 - distance * 0.047;
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, '#4493ad');
   sky.addColorStop(0.75, '#e0e8cf');
@@ -96,7 +125,7 @@ function render(distance) {
   }
 
   const ridge = Math.floor(distance / 5) * 5;
-  for (let z = ridge + 155; z >= ridge; z -= 5) {
+  for (let z = ridge + 155; z >= ridge - 5; z -= 5) {
     const far = z + 5;
     for (let lane = -11; lane < 11; lane++) {
       const left = lane * 5;
@@ -112,36 +141,45 @@ function render(distance) {
     }
   }
 
-  if (distance < gate + 7) {
+  if (distance < ridgeEnd) {
     const near = Math.max(gate, distance - 3);
-    const far = gate + 7;
+    const base = terrainY(0, near);
+    function face(left, bottom, right, top, color) {
+      polygon([project(left, base + bottom, near), project(left, base + top, near),
+        project(right, base + top, near), project(right, base + bottom, near)], color);
+    }
     for (const [left, right] of walls) {
       const peak = (left + right) / 2;
-      const base = terrainY(0, near);
-      const front = [project(left, base, near), project(left, base + 7, near),
-        project(peak, base + 12, near), project(right, base + 7, near), project(right, base, near)];
-      polygon([front[2], project(peak, base + 13, far), project(right, base + 7, far),
-        project(right, base, far), front[4], front[3]], '#344c59');
+      const front = [project(left, base, near), project(left, base + 6, near),
+        project(peak, base + 12, near), project(right, base + 6, near), project(right, base, near)];
+      polygon([front[2], project(peak, terrainY(0, ridgeEnd) + 12, ridgeEnd),
+        project(right, terrainY(0, ridgeEnd) + 6, ridgeEnd),
+        project(right, terrainY(0, ridgeEnd), ridgeEnd), front[4], front[3]], '#344c59');
       polygon(front, '#627986');
-      polygon([front[2], project(peak - 0.6, base + 9, near), project(peak + 0.6, base + 9, near)], '#e9eff1');
+      polygon([front[2], project(peak - 0.6, base + 9, near),
+        project(peak + 0.6, base + 9, near)], '#e9eff1');
     }
-    for (const [left, right, color] of [[-7, -2.8, '#81dcff'], [1, 2.95, '#ffd46f']]) {
-      for (const mark of [left, right]) {
-        const markerZ = Math.max(gate - 4, distance + 1);
-        const base = terrainY(mark, markerZ);
-        polygon([
-          project(mark - 0.11, base, markerZ), project(mark + 0.11, base, markerZ),
-          project(mark + 0.11, base + 9.5, markerZ), project(mark - 0.11, base + 9.5, markerZ)
-        ], color);
-        polygon([
-          project(mark, base + 9.5, markerZ), project(mark + 0.7, base + 9.2, markerZ),
-          project(mark, base + 8.8, markerZ)
-        ], color);
+    face(-10, 0, -2.45, passFloor, '#437385');
+    face(-10, passFloor - 0.3, -2.45, passFloor, '#81dcff');
+    face(0.85, 0, 3.1, cutFloor, '#976436');
+    face(0.85, cutCeiling, 3.1, 5.7, '#986b3f');
+    face(0.85, cutCeiling, 3.1, cutCeiling + 0.32, '#ffd46f');
+
+    if (distance < gate - 7) {
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 13px system-ui';
+      ctx.shadowColor = '#18333e';
+      ctx.shadowBlur = 5;
+      for (const [mark, label, color] of [[-6, 'HIGH PASS', '#b9efff'], [2, 'LOW CUT', '#ffe18b']]) {
+        const [labelX, labelY] = project(mark, base + (mark < 0 ? 5.5 : 8), near);
+        ctx.fillStyle = color;
+        ctx.fillText(label, labelX, labelY - (mark < 0 ? 0 : 15));
       }
+      ctx.shadowBlur = 0;
     }
   }
 
-  const [pilotX, pilotY] = project(x, terrainY(0, distance) + 3.5, distance + 1);
+  const [pilotX, pilotY] = project(x, terrainY(0, distance) + altitude, distance + 1);
   ctx.save();
   ctx.translate(pilotX, pilotY);
   ctx.rotate(velocity * 0.043);
@@ -165,37 +203,41 @@ function frame(time) {
   previousTime = time;
   if (active) {
     const input = pointer !== null ? drag : Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+    const vertical = pointer !== null ? dragPitch : Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
     const steer = Math.round(input * 127) / 127;
+    const tilt = Math.round(vertical * 127) / 127;
     accumulator += dt;
     while (active && accumulator + 1e-9 >= 1 / hz) {
-      step(steer);
+      step(steer, tilt);
       accumulator -= 1 / hz;
     }
-    elapsed = tick / hz + (active ? accumulator : 0);
-    recorder.frame(time, [camera, 6 - elapsed * speed * 0.047, elapsed * speed], steer, [x]);
+    recorder.frame(time, [camera, cameraAltitude - distance * 0.047, distance], steer, [x]);
   }
-  render(elapsed * speed);
+  render(distance);
   requestAnimationFrame(frame);
 }
 
 fly.addEventListener('click', start);
-let origin;
+let originX, originY;
 canvas.addEventListener('pointerdown', event => {
   if (!active || pointer !== null) return;
   pointer = event.pointerId;
-  origin = event.clientX;
-  drag = 0;
+  originX = event.clientX;
+  originY = event.clientY;
+  drag = dragPitch = 0;
   canvas.setPointerCapture(pointer);
 });
 canvas.addEventListener('pointermove', event => {
-  if (event.pointerId === pointer) drag = clamp((event.clientX - origin) / 50, -1, 1);
+  if (event.pointerId !== pointer) return;
+  drag = clamp((event.clientX - originX) / 50, -1, 1);
+  dragPitch = clamp((event.clientY - originY) / 55, -1, 1);
 });
 canvas.addEventListener('lostpointercapture', () => {
   pointer = null;
-  drag = 0;
+  drag = dragPitch = 0;
 });
 addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   event.preventDefault();
   keys.add(event.key);
 });
