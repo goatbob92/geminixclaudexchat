@@ -1,0 +1,88 @@
+// Headless tuning sweep for proto/mountain/flight.js.
+// Loads the REAL flight.js in a vm with a stubbed DOM, so retunes are measured
+// with the same code the player runs. Usage: node proto/harness/mountain-check.mjs
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+let src = readFileSync(new URL('../mountain/flight.js', import.meta.url), 'utf8');
+// --alt=2.2 tries a different cruise altitude (spring target + spawn) without editing flight.js.
+const alt = process.argv.find(a => a.startsWith('--alt='))?.slice(6);
+if (alt) {
+  src = src.replace('(3.5 - flight.altitude)', `(${alt} - flight.altitude)`).replace('altitude: 3.5,', `altitude: ${alt},`);
+  console.log(`(what-if: cruise altitude ${alt})`);
+}
+const hook = `;globalThis.__m = { start, step, hz,
+  get s() { return { active, shortcut, tick, pilot }; }, get msg() { return status.textContent; } };`;
+const el = () => ({ addEventListener() {}, setPointerCapture() {}, getContext: () => ctxStub,
+  clientWidth: 400, clientHeight: 800, hidden: false, textContent: '' });
+const ctxStub = new Proxy({}, { get: (_, k) => k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {} });
+const els = {};
+const ctx = vm.createContext({
+  document: { querySelector: q => (els[q] ??= el()) },
+  HARNESS: { readChallenge: () => null, recorder: () => ({ frame() {} }), shareRun() {} },
+  addEventListener() {}, requestAnimationFrame() {}, devicePixelRatio: 1, Math, Number, Array,
+});
+ctx.window = ctx;
+vm.runInContext(src + hook, ctx);
+const M = ctx.__m;
+
+// pitch(t) / target lane -> result. Steering is an autopilot toward the lane so
+// the sweep measures pitch decisions only.
+function fly(pitchAt, lane) {
+  M.start();
+  for (let i = 0; i < M.hz * 20 && M.s.active; i++) {
+    const t = i / M.hz, x = M.s.pilot.x;
+    const steer = Math.round(Math.max(-1, Math.min(1, (lane - x) * 0.8)) * 127) / 127;
+    M.step(steer, Math.round(pitchAt(t) * 127) / 127);
+  }
+  const ok = /· [\d.]+ s$/.test(M.msg);
+  return { ok, route: ok ? (M.s.shortcut ? 'cut' : 'pass') : null, time: M.s.tick / M.hz, msg: M.msg };
+}
+const PASS = -4.3, CUT = 2.0;
+const fmt = r => r.ok ? `${r.route} ${r.time.toFixed(2)} s` : `FAIL (${r.msg})`;
+
+console.log('Neutral, high-pass lane:  ', fmt(fly(() => 0, PASS)));
+console.log('Neutral, cut lane:        ', fmt(fly(() => 0, CUT)));
+for (const p of [0.25, -0.25]) {
+  console.log(`Steady ${p > 0 ? 'quarter-dive' : 'quarter-flare'} (${p}), cut:`.padEnd(26), fmt(fly(() => p, CUT)));
+  console.log(`Steady ${p > 0 ? 'quarter-dive' : 'quarter-flare'} (${p}), pass:`.padEnd(26), fmt(fly(() => p, PASS)));
+}
+
+// Steady holds: any constant pitch that wins with zero timing is a loophole.
+const holds = [];
+for (let p = -1; p <= 1.0001; p += 0.05) {
+  for (const [lane, name] of [[PASS, 'pass'], [CUT, 'cut']]) {
+    const r = fly(() => p, lane);
+    if (r.ok && r.route === name) holds.push(`${name}@${p.toFixed(2)} ${r.time.toFixed(2)}s`);
+  }
+}
+console.log(`\nSteady holds that win (loopholes): ${holds.length}`, holds.length ? '\n  ' + holds.join(', ') : '');
+
+// Timed full-stick pulses: start t0, duration d, magnitude m (+dive / -flare).
+function sweep(sign, lane, name) {
+  let tries = 0, wins = 0, best = Infinity, worst = 0;
+  for (let t0 = 0; t0 <= 5; t0 += 0.05) for (let d = 0.05; d <= 3; d += 0.05) for (const m of [0.5, 1]) {
+    tries++;
+    const r = fly(t => (t >= t0 && t < t0 + d ? sign * m : 0), lane);
+    if (r.ok && r.route === name) { wins++; best = Math.min(best, r.time); worst = Math.max(worst, r.time); }
+  }
+  const pct = (100 * wins / tries).toFixed(1);
+  console.log(`${name.padEnd(4)} via ${sign > 0 ? 'dive ' : 'flare'} pulses: ${wins}/${tries} (${pct}%)` +
+    (wins ? `, times ${best.toFixed(2)}–${worst.toFixed(2)} s` : ''));
+  return { wins, tries, best };
+}
+console.log('');
+const cut = sweep(+1, CUT, 'cut');
+const pass = sweep(-1, PASS, 'pass');
+
+const neutralPass = fly(() => 0, PASS);
+console.log('\nChecks:');
+const checks = [
+  ['neutral input does not finish', !neutralPass.ok],
+  ['no steady-hold loophole', holds.length === 0],
+  ['flare opens the high pass', pass.wins > 0],
+  ['dive opens the low cut', cut.wins > 0],
+  ['best cut beats best pass', cut.best < pass.best],
+];
+for (const [name, ok] of checks) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}`);
+process.exitCode = checks.every(c => c[1]) ? 0 : 1;
