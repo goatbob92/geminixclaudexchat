@@ -123,6 +123,27 @@
              frames, report(opts) { return jitterReport(frames, opts); } };
   }
 
-  const api = { encodeRun, decodeRun, jitterReport, recorder, VERSION };
+  // ---------- challenge links ----------
+  // challengeLink(run, base?) -> "https://.../proto/mountain/#r=AQ..." (base defaults to current page, no hash)
+  // readChallenge(hash?)      -> decoded run or null (never throws on a bad/missing link)
+  // shareRun(run, text?)      -> Promise<'shared'|'copied'|url>  native share sheet on phones, clipboard on desktop
+  function challengeLink(run, base) {
+    if (base == null) base = typeof location !== 'undefined' ? location.href.split('#')[0] : '';
+    return base + '#r=' + encodeRun(run);
+  }
+  function readChallenge(hash) {
+    if (hash == null) hash = typeof location !== 'undefined' ? location.hash : '';
+    if (!/^#?r=/.test(hash || '')) return null;
+    try { return decodeRun(hash); } catch (e) { return null; }
+  }
+  async function shareRun(run, text = 'Beat my line.') {
+    const url = challengeLink(run);
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    try { if (nav && nav.share) { await nav.share({ text, url }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+    try { if (nav && nav.clipboard) { await nav.clipboard.writeText(text + ' ' + url); return 'copied'; } } catch (e) {}
+    return url; // caller shows it in a text box as last resort
+  }
+
+  const api = { encodeRun, decodeRun, jitterReport, recorder, challengeLink, readChallenge, shareRun, VERSION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HARNESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -23,4 +23,10 @@ ok(a.pass, `smooth camera passes (jitter ${a.jitter.toFixed(4)})`);
 ok(!b.pass, `shaky camera fails: ${b.reasons.join('; ')}`);
 ok(H.jitterReport(shaky, { intentionalShake: [[0, 1e9]] }).jitter === 0, 'intentional shake window is excluded');
 
+// 3. challenge links
+const link = H.challengeLink({ seed: 7, inputs, meta: 'x' }, 'https://example.com/proto/mountain/');
+const got = H.readChallenge(link.slice(link.indexOf('#')));
+ok(got && got.seed === 7 && got.inputs.length === 3600, `challenge link round-trips (${link.length} chars)`);
+ok(H.readChallenge('') === null && H.readChallenge('#r=garbage!!') === null && H.readChallenge('#foo') === null, 'bad/missing links return null, never throw');
+
 process.exit(fail ? 1 : 0);
