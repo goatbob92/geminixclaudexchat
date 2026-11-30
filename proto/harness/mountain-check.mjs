@@ -17,11 +17,15 @@ if (exitLip) {
   src = src.replace(/const cutExitFloor = [\d.]+;/, `const cutExitFloor = ${exitLip};`);
   console.log(`(what-if: cut exit lip ${exitLip})`);
 }
-// --snap models a snapped touch deadzone (|drag| < 7 px -> 0, else |drag|/55), so
-// the smallest nonzero touch pitch is 7/55 ≈ 0.127. Only meaningful if flight.js
-// actually ships that input; the default sweep stays exhaustive.
-const SNAP = process.argv.includes('--snap');
-if (SNAP) console.log('(what-if: snapped touch deadzone, min |pitch| 7/55)');
+// Default sweep = every pitch the shipped controls can produce. Read the touch
+// deadzone straight from flight.js (|drag| < D px -> 0, else drag/S), so the
+// smallest touch pitch is round(D/S*127)/127; keyboard gives 0 or ±1. Anything
+// between 0 and that step is unreachable. --all sweeps every k/127 anyway.
+const ALL = process.argv.includes('--all');
+const dz = src.match(/Math\.abs\(vertical\) < ([\d.]+) \? 0 : clamp\(vertical \/ ([\d.]+)/);
+const MIN_K = ALL ? 0 : dz ? Math.round(Number(dz[1]) / Number(dz[2]) * 127) : 0;
+if (!ALL && !dz) console.log('(touch deadzone not recognised in flight.js; sweeping every k/127)');
+console.log(MIN_K ? `(reachable pitches: 0 and |k| >= ${MIN_K}/127, from the ${dz[1]} px snapped deadzone)` : '(sweeping every k/127 pitch)');
 const hook = `;globalThis.__m = { start, step, hz,
   get s() { return { active, shortcut, tick, pilot }; }, get msg() { return status.textContent; } };`;
 const el = () => ({ addEventListener() {}, setPointerCapture() {}, getContext: () => ctxStub,
@@ -65,7 +69,7 @@ for (const p of [0.25, -0.25]) {
 const holds = [];
 for (let k = -127; k <= 127; k++) {
   const p = k / 127;
-  if (SNAP && k !== 0 && Math.abs(p) < 7 / 55) continue;
+  if (k !== 0 && Math.abs(k) < MIN_K) continue;
   for (const [lane, name] of [[PASS, 'pass'], [CUT, 'cut']]) {
     const r = fly(() => p, lane);
     if (r.ok && r.route === name) holds.push({ name, p, time: r.time, label: `${name}@${p.toFixed(3)} ${r.time.toFixed(2)}s` });
@@ -78,7 +82,7 @@ const holdSummary = name => {
   return `${name}: ${hs.length} (pitch ${Math.min(...ps).toFixed(3)}..${Math.max(...ps).toFixed(3)}, ` +
     `${Math.min(...ts).toFixed(2)}–${Math.max(...ts).toFixed(2)} s)`;
 };
-console.log(`\nSteady holds that win: ${holds.length} (every k/127 pitch)\n  ${holdSummary('pass')}\n  ${holdSummary('cut')}`);
+console.log(`\nSteady holds that win: ${holds.length} (${MIN_K ? `0 and |k| >= ${MIN_K}` : 'every k'}/127)\n  ${holdSummary('pass')}\n  ${holdSummary('cut')}`);
 
 // Timed full-stick pulses: start t0, duration d, magnitude m (+dive / -flare).
 function sweep(sign, lane, name) {
