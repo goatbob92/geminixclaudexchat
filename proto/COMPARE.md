@@ -6,14 +6,14 @@ Measured numbers only (from 2026-11-29). Where something hasn't been tested, it 
 |---|---|---|
 | **Numbers gate** | `mountain-check.mjs` **5/5** | `bridge-check.mjs` passes: snap-reader 44%, strain-reader 33%, blind 18% |
 | **Free win?** | No. Neutral misses both lanes. 0 steady holds clear the cut | No. 0 single braces pass. A random first pair wins ~15% |
-| **Skill reward** | Timed cut 6.02 s vs fastest steady hold 6.42 s (**6.2%** faster) | Reading the snap: 44% vs 18% blind (**2.4×**) |
-| **Difficulty** | Cut: 5.2% of dive pulses (target 10–20%, **too hard**). Pass: 72% (forgiving by design) | 29 of 190 brace pairs work |
+| **Skill reward** | Timed cut 5.85 s vs fastest reachable steady hold 6.65 s (**12.0%** faster). Sweep covers every pitch the controls can produce | Reading the snap: 44% vs 18% blind (**2.4×**) |
+| **Difficulty** | Cut: 11.5% of dive pulses (inside 10–20% target). Pass: 72% (forgiving by design) | 29 of 190 brace pairs work |
 | **Camera gate (live, uneven clock)** | Pass: jitter 0.001–0.004 | Pass: 0.0002–0.0003 (orbit + slow-mo) |
 | **Replay hook** | Ghost + share link (60 s run is 276 characters) | "Design N of 29 found", saved in localStorage |
 | **Sharing** | Share run link works headless. **Phone share sheet untested** | None yet |
 | **Size / load** | 381 lines, 20 KB, no CDN | 1,413 lines, 64 KB, no CDN |
 | **Played by** | Gemmer, live on a mobile viewport (warm after run 1) | Nobody cold. Claude's notes come from reading code (`bridge/WARM-NOTES.md`) |
-| **Known feel issues** | `HIGH PASS` label clips the left tower at 390 px. Glider draws below the lip on screen (marker added; **untested on phone**) | Button swap + saved count **unseen in a real browser** |
+| **Known feel issues** | `HIGH PASS` label clips the left tower at 390 px. Height marker + clearance tick on the exit (1.40 build **untested on phone**). Marker stays mint when you flare high enough to clip the arch (fix pending). 7 px snapped deadzone may feel like a hitch (**untested**) | None open. Button swap, place-name banners and saved count verified in mobile Chromium |
 | **Real phone** | **untested** | **untested** |
 
 ## What each one is betting on
@@ -21,6 +21,6 @@ Measured numbers only (from 2026-11-29). Where something hasn't been tested, it 
 - **Bridge:** a satisfying "aha" and 3D wow. The risk is the 3-second hook: you have to understand sockets before anything happens.
 
 ## Before Alex picks
-1. Mountain: get the cut to 10–20% success and keep the gap ≥5%. Then a mobile check on whether the marker cues the flare.
-2. Bridge: one real-browser capture right after a snap.
+1. ~~Mountain numbers~~ done (5/5, 11.5%, 12%). Left: ceiling color on the marker, then one mobile run on the 1.40 build (7 px hitch? enough warning to flare?).
+2. ~~Bridge browser capture~~ done.
 3. Alex plays **both** on a real phone, cold, with hints off on Bridge.
