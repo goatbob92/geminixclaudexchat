@@ -11,6 +11,17 @@ if (alt) {
   src = src.replace('(3.5 - flight.altitude)', `(${alt} - flight.altitude)`).replace('altitude: 3.5,', `altitude: ${alt},`);
   console.log(`(what-if: cruise altitude ${alt})`);
 }
+// --exit=1.6 tries a different cut exit lip height without editing flight.js.
+const exitLip = process.argv.find(a => a.startsWith('--exit='))?.slice(7);
+if (exitLip) {
+  src = src.replace(/const cutExitFloor = [\d.]+;/, `const cutExitFloor = ${exitLip};`);
+  console.log(`(what-if: cut exit lip ${exitLip})`);
+}
+// --snap models a snapped touch deadzone (|drag| < 7 px -> 0, else |drag|/55), so
+// the smallest nonzero touch pitch is 7/55 ≈ 0.127. Only meaningful if flight.js
+// actually ships that input; the default sweep stays exhaustive.
+const SNAP = process.argv.includes('--snap');
+if (SNAP) console.log('(what-if: snapped touch deadzone, min |pitch| 7/55)');
 const hook = `;globalThis.__m = { start, step, hz,
   get s() { return { active, shortcut, tick, pilot }; }, get msg() { return status.textContent; } };`;
 const el = () => ({ addEventListener() {}, setPointerCapture() {}, getContext: () => ctxStub,
@@ -54,6 +65,7 @@ for (const p of [0.25, -0.25]) {
 const holds = [];
 for (let k = -127; k <= 127; k++) {
   const p = k / 127;
+  if (SNAP && k !== 0 && Math.abs(p) < 7 / 55) continue;
   for (const [lane, name] of [[PASS, 'pass'], [CUT, 'cut']]) {
     const r = fly(() => p, lane);
     if (r.ok && r.route === name) holds.push({ name, p, time: r.time, label: `${name}@${p.toFixed(3)} ${r.time.toFixed(2)}s` });
