@@ -2,13 +2,17 @@
 // Pins the legal-brace filter to exactly what proto/bridge/index.html allows:
 // any unordered pair of two distinct sockets (no other rule), max 2 braces.
 // Re-run after every level retune so before/after numbers are comparable.
-import { runSimulation, createBridgeScenario } from '../bridge/solver.js';
+import * as solver from '../bridge/solver.js';
+const { runSimulation, createBridgeScenario } = solver;
 
 const quick = process.argv.includes('--quick');
 const { sockets } = createBridgeScenario();
 const legal = [];
+// If solver.js exports isLegalBrace(a, b), use it so the picker and this check share one rule.
+const isLegal = solver.isLegalBrace || (() => true);
 for (let i = 0; i < sockets.length; i++)
-  for (let j = i + 1; j < sockets.length; j++) legal.push([sockets[i], sockets[j]]);
+  for (let j = i + 1; j < sockets.length; j++)
+    if (isLegal(sockets[i], sockets[j])) legal.push([sockets[i], sockets[j]]);
 
 const key = (b) => b.map((x) => [...x].sort().join('-')).sort().join('|');
 const cache = new Map();
@@ -53,11 +57,14 @@ function policy(pick) {
 // Snap-reader: brace 2 touches whatever snapped next.
 const snap = policy((b, r1) => r1.firstFailure && touches(b, ends(r1.firstFailure.memberId)));
 // Strain-reader: brace 2 touches any of the 2 hottest members (sees the cargo shift load the far girder).
-const strain = policy((b, r1) => touches(b, r1.topStressed.slice(0, 2).flatMap((m) => ends(m.id))));
+// Prefers preFailureTop (peak stress up to the first snap) so collapse spikes don't hide the real hot member.
+const hot = (r) => r.preFailureTop || r.topStressed;
+const strain = policy((b, r1) => touches(b, hot(r1).slice(0, 2).flatMap((m) => ends(m.id))));
 // Blind second brace: same brace 1, brace 2 random. Isolates whether reading the run helps the NEXT brace.
 const blind = policy(() => true);
 
-console.log(`legal braces (UI rule): ${legal.length}`);
+console.log(`legal braces (${solver.isLegalBrace ? 'solver isLegalBrace' : 'any 2 sockets'}): ${legal.length}`);
+console.log(`strain source: ${base.preFailureTop ? 'preFailureTop' : 'topStressed (whole run, includes collapse)'}`);
 console.log(`unbraced first failure: ${base.firstFailure?.memberId} @ ${base.firstFailure?.time}s`);
 console.log(`single braces that pass: ${singles.length}`);
 if (!quick) console.log(`pairs that pass: ${pairWins}/${pairTotal} (${pct(pairWins, pairTotal)})  target 10-20%`);
