@@ -13,7 +13,7 @@ Measured numbers only (from 2026-11-29). Where something hasn't been tested, it 
 | **Sharing** | Share run link works headless. **Phone share sheet untested** | None yet |
 | **Size / load** | 381 lines, 20 KB, no CDN | 1,413 lines, 64 KB, no CDN |
 | **Played by** | Gemmer, live on a mobile viewport (warm after run 1) | Nobody cold. Claude's notes come from reading code (`bridge/WARM-NOTES.md`) |
-| **Known feel issues** | `HIGH PASS` label clips the left tower at 390 px. Height marker + clearance tick on the exit (1.40 build **untested on phone**). Marker stays mint when you flare high enough to clip the arch (fix pending). 7 px snapped deadzone may feel like a hitch (**untested**) | None open. Button swap, place-name banners and saved count verified in mobile Chromium |
+| **Known feel issues** | `HIGH PASS` label clips the left tower at 390 px. Height marker + clearance tick on the exit (1.40 build **untested on phone**). Marker is three-state (coral below lip, mint in slot, violet above ceiling) with two ticks; **untested on phone**. 7 px snapped deadzone may feel like a hitch (**untested**) | None open. Button swap, place-name banners and saved count verified in mobile Chromium |
 | **Real phone** | **untested** | **untested** |
 
 ## What each one is betting on
@@ -21,6 +21,6 @@ Measured numbers only (from 2026-11-29). Where something hasn't been tested, it 
 - **Bridge:** a satisfying "aha" and 3D wow. The risk is the 3-second hook: you have to understand sockets before anything happens.
 
 ## Before Alex picks
-1. ~~Mountain numbers~~ done (5/5, 11.5%, 12%). Left: ceiling color on the marker, then one mobile run on the 1.40 build (7 px hitch? enough warning to flare?).
+1. ~~Mountain numbers~~ done (5/5, 11.5%, 12%). Ceiling color landed. Left: one mobile run on the 1.40 build (7 px hitch? enough warning to flare?).
 2. ~~Bridge browser capture~~ done.
 3. Alex plays **both** on a real phone, cold, with hints off on Bridge.
