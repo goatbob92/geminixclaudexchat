@@ -166,7 +166,66 @@ let prevTruck = { ...truck };
 let prevNodes = sim.nodes.map((n) => ({ x: n.x, y: n.y, z: n.z }));
 let lastFrameMs = performance.now();
 let accum = 0;
-const solvedDesigns = new Set();
+const STORAGE_KEY = 'bridge_proto_solved_v1';
+const solvedDesigns = new Set(loadSolvedDesigns());
+
+function loadSolvedDesigns() {
+  try {
+    const raw = window.localStorage && window.localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSolvedDesigns() {
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...solvedDesigns]));
+    }
+  } catch {
+    // Ignore storage errors in private/restricted browser contexts.
+  }
+}
+
+function describeSocket(id) {
+  if (id === 'pierMid') return 'pier anchor';
+  const side = id[1] === 'F' ? 'near' : 'far';
+  const layer = id[0] === 't' ? 'top' : 'deck';
+  const pos = ['left end', 'left-mid', 'midspan', 'right-mid', 'right end'][Number(id[2])] || '';
+  return `${side} ${layer} (${pos})`;
+}
+
+function describeMember(memberId) {
+  const [a, b] = memberId.split('-');
+  if (!a || !b) return memberId;
+  if (a === 'pierMid' || b === 'pierMid') return 'under-deck pier brace';
+  const sideA = a[1];
+  const sideB = b[1];
+  const stA = Number(a[2]);
+  const stB = Number(b[2]);
+  const layerA = a[0];
+  const layerB = b[0];
+  const side = sideA === sideB ? (sideA === 'F' ? 'near' : 'far') : 'cross-span';
+  const minSt = Math.min(stA, stB);
+  const maxSt = Math.max(stA, stB);
+  const bayNames = ['left bay', 'left-mid bay', 'right-mid bay', 'right bay'];
+  const spotNames = ['left end', 'left-mid', 'midspan', 'right-mid', 'right end'];
+  const loc = minSt === maxSt
+    ? spotNames[minSt]
+    : maxSt - minSt === 1
+      ? bayNames[minSt]
+      : 'span';
+
+  if (sideA !== sideB && stA === stB) {
+    return layerA === 't' && layerB === 't' ? `${loc} overhead strut` : `${loc} floor beam`;
+  }
+  if (layerA === 'd' && layerB === 'd') return `${side} deck chord, ${loc}`;
+  if (layerA === 't' && layerB === 't') return `${side} top chord, ${loc}`;
+  if (stA === stB) return `${side} ${loc} vertical`;
+  return `${side} diagonal, ${loc}`;
+}
 
 // Cached projected socket screen coordinates for reliable touch picking
 let screenSockets = [];
@@ -294,34 +353,54 @@ function updateUI() {
   if (mode === 'build') {
     driveBtn.textContent = 'DRIVE TRUCK';
     driveBtn.disabled = false;
+    driveBtn.classList.add('primary');
     resetRunBtn.style.display = 'none';
+    resetRunBtn.classList.remove('primary');
     statusPill.className = 'pill';
     statusPill.textContent = 'Build Mode';
     if (selectedSocket) {
-      banner.textContent = `From ${selectedSocket}: tap a connected highlight to place brace`;
+      banner.textContent = `From ${describeSocket(selectedSocket)}: tap a connected highlight to place brace`;
     } else if (braces.length < 2 && lastFailure) {
       const phase = lastFailure.shifted ? 'FAR side after shift' : 'NEAR side before shift';
-      banner.textContent = `Last fail: ${lastFailure.memberId} (${phase}) · Tap 2 joints to brace`;
+      banner.textContent = `Last fail: ${describeMember(lastFailure.memberId)} (${phase}) · Tap 2 joints to brace`;
     } else if (braces.length < 2) {
       banner.textContent = `Tap two joints to place brace (${braces.length + 1}/2) · Drag sky to orbit`;
     } else {
       banner.textContent = '2 braces placed — hit DRIVE TRUCK to test the load shift';
     }
   } else if (mode === 'running') {
+    const hasFailed = Boolean(firstFailure || collapsed);
     driveBtn.textContent = 'Running...';
     driveBtn.disabled = true;
+    driveBtn.classList.remove('primary');
     resetRunBtn.style.display = 'inline-block';
-    statusPill.className = truck.shifted ? 'pill warn' : 'pill';
-    statusPill.textContent = truck.shifted ? 'LOAD SHIFTED FAR!' : 'Crossing...';
-    banner.textContent = truck.shifted
-      ? `⚠ Cargo shifted to FAR girder (x = ${truck.x.toFixed(1)}m)!`
-      : `Truck crossing (x = ${truck.x.toFixed(1)}m / 9.7m)`;
+    resetRunBtn.classList.toggle('primary', hasFailed);
+    if (hasFailed) {
+      statusPill.className = 'pill fail';
+      statusPill.textContent = firstFailure ? (firstFailure.mode === 'tension_snap' ? 'SNAPPED!' : 'BUCKLED!') : 'COLLAPSED';
+      banner.textContent = firstFailure
+        ? `✕ ${describeMember(firstFailure.memberId)} failed — tap Edit Braces to adjust`
+        : '✕ Deck sagged past failure limit — tap Edit Braces to adjust';
+    } else {
+      statusPill.className = truck.shifted ? 'pill warn' : 'pill';
+      statusPill.textContent = truck.shifted ? 'LOAD SHIFTED FAR!' : 'Crossing...';
+      banner.textContent = truck.shifted
+        ? `⚠ Cargo shifted to FAR girder (x = ${truck.x.toFixed(1)}m)!`
+        : `Truck crossing (x = ${truck.x.toFixed(1)}m / 9.7m)`;
+    }
   } else {
+    const hasFailed = Boolean(collapsed || firstFailure);
     driveBtn.textContent = 'RETRY RUN';
     driveBtn.disabled = false;
+    driveBtn.classList.toggle('primary', !hasFailed);
     resetRunBtn.style.display = 'inline-block';
-    if (!collapsed && !firstFailure) {
-      solvedDesigns.add(braceStateKey(braces));
+    resetRunBtn.classList.toggle('primary', hasFailed);
+    if (!hasFailed) {
+      const key = braceStateKey(braces);
+      if (!solvedDesigns.has(key)) {
+        solvedDesigns.add(key);
+        saveSolvedDesigns();
+      }
       statusPill.className = 'pill ok';
       statusPill.textContent = 'SPAN HELD!';
       const peak = Math.max(...sim.members.map((m) => m.peakRatio));
@@ -332,7 +411,7 @@ function updateUI() {
       if (firstFailure) {
         const why = firstFailure.mode === 'tension_snap' ? 'Tension Snap' : 'Compression Buckle';
         const phase = firstFailure.shifted ? 'AFTER load shifted to far side' : 'BEFORE load shift';
-        banner.textContent = `✕ ${firstFailure.memberId} failed (${why}) @ ${firstFailure.truckX}m ${phase}`;
+        banner.textContent = `✕ ${describeMember(firstFailure.memberId)} failed (${why}) @ ${firstFailure.truckX}m ${phase}`;
       } else {
         banner.textContent = '✕ Deck sagged past failure limit.';
       }
@@ -900,6 +979,10 @@ driveBtn.addEventListener('click', () => {
 });
 
 resetRunBtn.addEventListener('click', () => {
+  if (firstFailure) {
+    lastFailure = firstFailure;
+    lastPeakMap = preFailureMap || new Map(sim.members.map((m) => [m.id, m.peakRatio]));
+  }
   mode = 'build';
   rebuildScenario(true);
   updateUI();
