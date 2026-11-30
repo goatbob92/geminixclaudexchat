@@ -420,6 +420,10 @@ body {
   color: var(--teal);
   box-shadow: inset 3px 0 0 var(--teal);
 }
+.ln-row.dep-target {
+  color: var(--accent-bright);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 
 /* Editor Pane */
 .editor-pane {
@@ -554,6 +558,10 @@ body {
 }
 .gutter-row.dep-source {
   box-shadow: inset -3px 0 0 var(--teal);
+}
+.gutter-row.dep-target {
+  box-shadow: inset -3px 0 0 var(--accent);
+  background: var(--active-line);
 }
 
 .gutter-divider {
@@ -993,16 +1001,28 @@ body {
   .tabs-strip {
     order: 3;
     flex: 1 0 calc(100% - 36px);
-    border-top: 1px solid var(--border);
-    padding-top: 5px;
+    padding-top: 2px;
   }
   .tab-add-btn {
     order: 4;
-    margin-top: 5px;
+    margin-top: 2px;
   }
   .brand-tag,
-  .hide-mobile {
+  .hide-mobile,
+  .scrub-label {
     display: none;
+  }
+  .statusbar {
+    height: auto;
+    min-height: 34px;
+    flex-wrap: wrap;
+    padding: 5px 10px;
+    gap: 6px;
+  }
+  .status-left,
+  .status-right {
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .notebook-scroll {
     padding: 8px;

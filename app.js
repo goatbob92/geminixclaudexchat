@@ -267,7 +267,7 @@ function highlightLineTokens(raw, lineRes) {
   }
 
   // Highlight numbers, currencies, hex/bin/oct, line refs, keywords, comments inside `rest`
-  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\d[\d,_.]*(?:k|K|M|B)?%?|\b0[xbo][0-9a-fA-F_]+\b)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line|hex|bin|oct|dec|unix|epoch|unix_ms|epoch_ms|mod)\b)|([+\-*/^=()]+)/gi;
+  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\d[\d,_.]*(?:k|K|M|B)?%?|\b0[xbo][0-9a-fA-F_]+\b)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line|hex|bin|oct|dec|unix|epoch|unix_ms|epoch_ms|mod|xor)\b)|(<<|>>|[+\-*/^=()&|]+)/gi;
   let out = '';
   let lastIdx = 0;
 
@@ -306,15 +306,21 @@ function measureLineHeights(rawLines) {
 }
 
 /* Active Cursor Line, Selection Sum, Dependencies & Number Detection */
-function applyDependencyHighlights(focusIdx) {
+function clearDependencyHighlights() {
   const lnRows = lineNumbers.children;
   const gtRows = gutterPane.children;
   for (let i = 0; i < lnRows.length; i++) {
-    lnRows[i]?.classList.remove('dep-source');
-    gtRows[i]?.classList.remove('dep-source');
+    lnRows[i]?.classList.remove('dep-source', 'dep-target');
+    gtRows[i]?.classList.remove('dep-source', 'dep-target');
   }
+  varsBar.querySelectorAll('.var-chip').forEach((c) => c.classList.remove('dep-active'));
+}
+
+function applyDependencyHighlights(focusIdx) {
+  clearDependencyHighlights();
+  const lnRows = lineNumbers.children;
+  const gtRows = gutterPane.children;
   const chips = varsBar.querySelectorAll('.var-chip');
-  chips.forEach((c) => c.classList.remove('dep-active'));
 
   const lineRes = lastEval?.lines?.[focusIdx];
   if (!lineRes) return;
@@ -341,6 +347,29 @@ function applyDependencyHighlights(focusIdx) {
       }
     });
   }
+}
+
+function highlightVarDependents(varName) {
+  clearDependencyHighlights();
+  if (!lastEval || !varName) return;
+  const lnRows = lineNumbers.children;
+  const gtRows = gutterPane.children;
+
+  const defLine = lastEval.varDefLines?.[varName];
+  if (defLine) {
+    const defIdx = defLine - 1;
+    lnRows[defIdx]?.classList.add('dep-source');
+    gtRows[defIdx]?.classList.add('dep-source');
+  }
+  lastEval.lines.forEach((lr, idx) => {
+    if (lr.deps?.includes(varName)) {
+      lnRows[idx]?.classList.add('dep-target');
+      gtRows[idx]?.classList.add('dep-target');
+    }
+  });
+  varsBar.querySelectorAll('.var-chip').forEach((c) => {
+    if (c.dataset.varName === varName) c.classList.add('dep-active');
+  });
 }
 
 function updateCursorContext() {
@@ -642,15 +671,23 @@ function renderVariablesBar(vars) {
   }
 
   for (const [name, val] of entries) {
+    const formattedVal = formatValue(val);
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'var-chip';
     chip.dataset.varName = name;
-    chip.title = `Insert "${name}" at cursor`;
-    chip.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(formatValue(val))}</span>`;
+    chip.title = `Click to insert "${name}" · Shift+Click to copy ${formattedVal}`;
+    chip.innerHTML = `<strong>${escapeHtml(name)}</strong><span>${escapeHtml(formattedVal)}</span>`;
+    chip.addEventListener('mouseenter', () => highlightVarDependents(name));
+    chip.addEventListener('mouseleave', () => applyDependencyHighlights(activeLineIdx));
     chip.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      insertAtCursor(name);
+      if (e.shiftKey) {
+        copyText(formattedVal);
+        showToast(`Copied ${formattedVal}`);
+      } else {
+        insertAtCursor(name);
+      }
     });
     varsBar.appendChild(chip);
   }
@@ -859,7 +896,58 @@ function getPaletteActions() {
     hint: 'Help',
     run: () => refDrawer.classList.toggle('open'),
   });
+  actions.push({
+    label: 'Toggle // Comment on Active Line(s)',
+    hint: '⌘/',
+    run: () => toggleCommentLines(),
+  });
+  actions.push({
+    label: 'Clear Current Sheet',
+    hint: 'Reset',
+    run: () => {
+      const sheet = getActiveSheet();
+      sheet.content = '';
+      editorInput.value = '';
+      handleEditorInput(false);
+      showToast('Cleared sheet (⌘Z to undo)');
+    },
+  });
+  actions.push({
+    label: 'Restore Default Demo Sheets',
+    hint: 'Reset',
+    run: () => {
+      state = structuredClone(DEFAULT_STATE);
+      saveState();
+      renderTabs();
+      renderSheet();
+      showToast('Restored default demo sheets');
+    },
+  });
   return actions;
+}
+
+function toggleCommentLines() {
+  const val = editorInput.value;
+  const start = editorInput.selectionStart ?? 0;
+  const end = editorInput.selectionEnd ?? start;
+  const blockStart = val.lastIndexOf('\n', start - 1) + 1;
+  let blockEnd = val.indexOf('\n', end);
+  if (blockEnd === -1) blockEnd = val.length;
+
+  const lines = val.slice(blockStart, blockEnd).split('\n');
+  const nonEmpty = lines.filter((l) => l.trim().length > 0);
+  const allCommented = nonEmpty.length > 0 && nonEmpty.every((l) => /^\s*\/\//.test(l));
+
+  const nextLines = lines.map((l) => {
+    if (!l.trim()) return l;
+    if (allCommented) return l.replace(/^(\s*)\/\/\s?/, '$1');
+    return l.replace(/^(\s*)/, '$1// ');
+  });
+
+  const replaced = nextLines.join('\n');
+  editorInput.value = val.slice(0, blockStart) + replaced + val.slice(blockEnd);
+  editorInput.setSelectionRange(blockStart, blockStart + replaced.length);
+  handleEditorInput(false);
 }
 
 function renderPalette(query) {
@@ -919,6 +1007,13 @@ editorInput.addEventListener('keydown', (e) => {
       showToast(`Copied ${textToCopy}`);
       return;
     }
+  }
+
+  // Cmd/Ctrl+/ toggles // comments on active/selected lines
+  if ((e.metaKey || e.ctrlKey) && e.key === '/') {
+    e.preventDefault();
+    toggleCommentLines();
+    return;
   }
 
   // Tab inserts 2 spaces
@@ -1059,8 +1154,10 @@ window.addEventListener('keydown', (e) => {
     if (paletteModal.classList.contains('open')) closePalette();
     else openPalette();
   }
-  if (e.key === 'Escape' && paletteModal.classList.contains('open')) {
-    closePalette();
+  if (e.key === 'Escape') {
+    if (paletteModal.classList.contains('open')) closePalette();
+    else if (refDrawer.classList.contains('open')) refDrawer.classList.remove('open');
+    closeMenus();
   }
 });
 

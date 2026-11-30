@@ -236,6 +236,18 @@ function makeQuantity(value, dims = {}, displayUnit = null, meta = {}) {
   };
 }
 
+function makeEpoch(epochMs, unit = 's') {
+  const isMs = unit === 'ms';
+  const stamp = isMs ? Math.trunc(epochMs) : Math.floor(epochMs / 1000);
+  return {
+    kind: 'epoch',
+    value: stamp,
+    epochMs,
+    unit: isMs ? 'ms' : 's',
+    formatted: String(stamp),
+  };
+}
+
 function normalizeTempUnit(u) {
   const lower = u.toLowerCase().replace('°', '');
   if (lower === 'c' || lower === 'celsius') return 'C';
@@ -508,6 +520,7 @@ const MATH_FUNCS = {
   max: (...xs) => Math.max(...xs),
   avg: (...xs) => xs.reduce((a, b) => a + b, 0) / xs.length,
   clamp: (v, lo, hi) => Math.min(Math.max(v, lo), hi),
+  xor: (a, b) => (Math.trunc(a) ^ Math.trunc(b)),
 };
 
 /**
@@ -517,25 +530,30 @@ function convertValue(val, targetRaw) {
   const target = targetRaw.trim();
   const lower = target.toLowerCase();
 
-  // Unix epoch conversion from time/date
-  if ((val.kind === 'time' || val.kind === 'date') && (lower === 'unix' || lower === 'epoch' || lower === 'unix_ms' || lower === 'epoch_ms')) {
-    const isMs = lower.endsWith('_ms');
-    const stamp = isMs ? Math.trunc(val.epochMs) : Math.floor(val.epochMs / 1000);
-    return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+  // Unix epoch conversion from time/date or existing epoch
+  if ((val.kind === 'time' || val.kind === 'date' || val.kind === 'epoch') && (lower === 'unix' || lower === 'epoch' || lower === 'unix_ms' || lower === 'epoch_ms')) {
+    return makeEpoch(val.epochMs, lower.endsWith('_ms') ? 'ms' : 's');
   }
 
-  // Timezone conversion
-  if (val.kind === 'time' || val.kind === 'date') {
+  // Timezone conversion from time/date, epoch, or large integer timestamp (e.g. `t + 3600 in UTC`)
+  if (val.kind === 'time' || val.kind === 'date' || val.kind === 'epoch') {
     const tz = TIMEZONE_ALIASES[lower];
     if (!tz) {
       return { kind: 'error', message: `Unknown timezone "${target}"` };
     }
-    return { kind: 'time', epochMs: val.epochMs, timeZone: tz, includeDate: Boolean(val.includeDate) };
+    return { kind: 'time', epochMs: val.epochMs, timeZone: tz, includeDate: Boolean(val.includeDate || val.kind === 'epoch') };
+  }
+  if (val.kind === 'quantity' && isDimensionless(val.dims) && TIMEZONE_ALIASES[lower]) {
+    const n = val.value;
+    if (Number.isFinite(n) && n >= 1e9 && n <= 9e15) {
+      const epochMs = n >= 1e12 ? n : n * 1000;
+      return { kind: 'time', epochMs, timeZone: TIMEZONE_ALIASES[lower], includeDate: true };
+    }
   }
 
   // Radix conversion (hex / bin / oct / dec)
   if (lower === 'hex' || lower === 'bin' || lower === 'binary' || lower === 'oct' || lower === 'octal' || lower === 'dec' || lower === 'decimal') {
-    if (val.kind === 'quantity' && isDimensionless(val.dims)) {
+    if ((val.kind === 'quantity' && isDimensionless(val.dims)) || val.kind === 'radix') {
       const intVal = Math.trunc(val.value);
       const sign = intVal < 0 ? '-' : '';
       const abs = Math.abs(intVal);
@@ -656,9 +674,7 @@ function tryParseTimeExpression(expr, nowDate, localTz) {
         const deltaMs = (timeArith[2] === '+' ? 1 : -1) * num * def.factor * 1000;
         const nextEpoch = base.epochMs + deltaMs;
         if (targetEpoch) {
-          const isMs = targetEpoch.endsWith('_ms');
-          const stamp = isMs ? Math.trunc(nextEpoch) : Math.floor(nextEpoch / 1000);
-          return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+          return makeEpoch(nextEpoch, targetEpoch.endsWith('_ms') ? 'ms' : 's');
         }
         return {
           kind: 'time',
@@ -672,9 +688,7 @@ function tryParseTimeExpression(expr, nowDate, localTz) {
   const single = parseSingleTimePoint(core, nowDate, localTz);
   if (single) {
     if (targetEpoch) {
-      const isMs = targetEpoch.endsWith('_ms');
-      const stamp = isMs ? Math.trunc(single.epochMs) : Math.floor(single.epochMs / 1000);
-      return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+      return makeEpoch(single.epochMs, targetEpoch.endsWith('_ms') ? 'ms' : 's');
     }
     if (targetTz) {
       return { kind: 'time', epochMs: single.epochMs, timeZone: targetTz };
@@ -876,8 +890,15 @@ function tokenize(input) {
       continue;
     }
 
+    // Bitwise shift operators <<, >>
+    if ((ch === '<' && input[i + 1] === '<') || (ch === '>' && input[i + 1] === '>')) {
+      tokens.push({ type: 'OP', value: ch + ch });
+      i += 2;
+      continue;
+    }
+
     // Operators & punctuation
-    if ('+-*/^%(),'.includes(ch)) {
+    if ('+-*/^%&|(),'.includes(ch)) {
       if (ch === '*' && input[i + 1] === '*') {
         tokens.push({ type: 'OP', value: '^' });
         i += 2;
@@ -940,7 +961,7 @@ function parseAndEvalTokens(tokens, ctx) {
 
   function parseExpression() {
     // Handle "<percent> of <expr>"
-    let left = parseAddSub();
+    let left = parseBitOr();
     if (
       peek()?.type === 'IDENT' &&
       peek().value.toLowerCase() === 'of'
@@ -954,6 +975,36 @@ function parseAndEvalTokens(tokens, ctx) {
         return makeQuantity(left.value * right.value, right.dims, right.displayUnit);
       }
       throw new Error('Invalid "of" expression');
+    }
+    return left;
+  }
+
+  function parseBitOr() {
+    let left = parseBitAnd();
+    while (peek()?.type === 'OP' && peek().value === '|') {
+      consume();
+      const right = parseBitAnd();
+      left = applyBitwise(left, right, '|');
+    }
+    return left;
+  }
+
+  function parseBitAnd() {
+    let left = parseShift();
+    while (peek()?.type === 'OP' && peek().value === '&') {
+      consume();
+      const right = parseShift();
+      left = applyBitwise(left, right, '&');
+    }
+    return left;
+  }
+
+  function parseShift() {
+    let left = parseAddSub();
+    while (peek()?.type === 'OP' && (peek().value === '<<' || peek().value === '>>')) {
+      const op = consume().value;
+      const right = parseAddSub();
+      left = applyBitwise(left, right, op);
     }
     return left;
   }
@@ -1223,8 +1274,9 @@ function parseAndEvalTokens(tokens, ctx) {
         return makeQuantity(ctx.blockValues.length);
       }
       if (lower === 'prev') {
-        if (ctx.blockValues.length === 0) throw new Error('No previous value');
-        return ctx.blockValues[ctx.blockValues.length - 1];
+        if (!ctx.lastValue) throw new Error('No previous value');
+        if (ctx.prevLine) ctx.usedLineRefs?.add(ctx.prevLine);
+        return ctx.lastValue;
       }
 
       // Built-in constants
@@ -1254,8 +1306,41 @@ function parseAndEvalTokens(tokens, ctx) {
   return res;
 }
 
+function applyBitwise(left, right, op) {
+  const lOk = (left.kind === 'quantity' && isDimensionless(left.dims)) || left.kind === 'radix';
+  const rOk = (right.kind === 'quantity' && isDimensionless(right.dims)) || right.kind === 'radix';
+  if (!lOk || !rOk) {
+    throw new Error('Bitwise operators require plain numbers');
+  }
+  const a = Math.trunc(left.value);
+  const b = Math.trunc(right.value);
+  let out = 0;
+  if (op === '&') out = a & b;
+  else if (op === '|') out = a | b;
+  else if (op === '<<') out = a << b;
+  else if (op === '>>') out = a >> b;
+  return makeQuantity(out);
+}
+
 function applyAddSub(left, right, op) {
   const sign = op === '+' ? 1 : -1;
+  if (left.kind === 'radix') left = makeQuantity(left.value);
+  if (right.kind === 'radix') right = makeQuantity(right.value);
+
+  // Epoch +/- seconds/ms or duration (e.g. `t + 3600` or `t + 1 hr`)
+  if (left.kind === 'epoch' && right.kind === 'quantity') {
+    let deltaMs = 0;
+    if (dimsEqual(right.dims, { time: 1 })) {
+      deltaMs = sign * right.value * 1000;
+    } else if (isDimensionless(right.dims)) {
+      deltaMs = sign * right.value * (left.unit === 'ms' ? 1 : 1000);
+    } else {
+      throw new Error('Incompatible units for ' + op);
+    }
+    const nextMs = left.epochMs + deltaMs;
+    return makeEpoch(nextMs, left.unit);
+  }
+
   // A +/- 15%
   if (left.kind === 'quantity' && right.kind === 'percent') {
     return makeQuantity(left.value * (1 + sign * right.value), left.dims, left.displayUnit);
@@ -1277,6 +1362,8 @@ function applyAddSub(left, right, op) {
 }
 
 function applyMulDiv(left, right, op) {
+  if (left.kind === 'radix') left = makeQuantity(left.value);
+  if (right.kind === 'radix') right = makeQuantity(right.value);
   const lv = left.kind === 'percent' ? left.value : left.value;
   const rv = right.kind === 'percent' ? right.value : right.value;
   const lDims = left.kind === 'quantity' ? left.dims : {};
@@ -1446,6 +1533,8 @@ export function evaluateDocument(text, options = {}) {
   const varDefLines = {};
   const lineValues = [];
   let blockValues = [];
+  let lastValue = null;
+  let lastValueLine = null;
   const results = [];
 
   for (let idx = 0; idx < rawLines.length; idx++) {
@@ -1455,6 +1544,8 @@ export function evaluateDocument(text, options = {}) {
     // Blank line resets contiguous block
     if (!trimmed) {
       blockValues = [];
+      lastValue = null;
+      lastValueLine = null;
       lineValues.push(null);
       results.push({ lineNumber: idx + 1, raw, kind: 'blank', formatted: '' });
       continue;
@@ -1463,6 +1554,8 @@ export function evaluateDocument(text, options = {}) {
     // Divider line
     if (/^(-{3,}|={3,})$/.test(trimmed)) {
       blockValues = [];
+      lastValue = null;
+      lastValueLine = null;
       lineValues.push(null);
       results.push({ lineNumber: idx + 1, raw, kind: 'divider', formatted: '' });
       continue;
@@ -1479,6 +1572,8 @@ export function evaluateDocument(text, options = {}) {
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
       blockValues = [];
+      lastValue = null;
+      lastValueLine = null;
       lineValues.push(null);
       results.push({
         lineNumber: idx + 1,
@@ -1524,7 +1619,17 @@ export function evaluateDocument(text, options = {}) {
 
     const usedVars = new Set();
     const usedLineRefs = new Set();
-    const ctx = { vars, lineValues, blockValues, now, localTz, usedVars, usedLineRefs };
+    const ctx = {
+      vars,
+      lineValues,
+      blockValues,
+      lastValue,
+      prevLine: lastValueLine,
+      now,
+      localTz,
+      usedVars,
+      usedLineRefs,
+    };
     let val = null;
     let evalError = null;
 
@@ -1578,6 +1683,8 @@ export function evaluateDocument(text, options = {}) {
 
     // Valid evaluated value!
     lineValues.push(val);
+    lastValue = val;
+    lastValueLine = idx + 1;
     if (assignVar) {
       vars[assignVar] = val;
       varDefLines[assignVar] = idx + 1;
