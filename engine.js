@@ -350,6 +350,7 @@ export function formatNumber(n, decimals = null) {
 export function formatValue(val) {
   if (!val) return '';
   if (val.kind === 'error') return val.message;
+  if (val.kind === 'radix') return val.formatted;
   if (val.kind === 'time') {
     return formatTimeInZone(val.epochMs, val.timeZone);
   }
@@ -377,15 +378,28 @@ export function formatValue(val) {
       const sym = DISPLAY_SYMBOLS[code];
       const abs = Math.abs(converted);
       const sign = converted < 0 ? '-' : '';
-      let dec = 2;
+      let minDec = 2;
+      let maxDec = 2;
       const hasSubCent = Math.abs(converted * 100 - Math.round(converted * 100)) > 1e-6;
-      if (abs > 0 && abs < 0.01) dec = 4;
-      else if (abs < 10 && hasSubCent) dec = 4;
-      else if (code === 'JPY' || code === 'KRW') dec = 0;
-      else if (code === 'BTC') dec = 6;
+      if (code === 'JPY' || code === 'KRW') {
+        minDec = 0;
+        maxDec = 0;
+      } else if (code === 'BTC') {
+        minDec = 2;
+        maxDec = 6;
+      } else if (abs > 0 && abs < 0.0001) {
+        minDec = 2;
+        maxDec = 8;
+      } else if (abs > 0 && abs < 0.01) {
+        minDec = 2;
+        maxDec = 6;
+      } else if (abs < 10 && hasSubCent) {
+        minDec = 2;
+        maxDec = 4;
+      }
       const formattedNum = Math.abs(converted).toLocaleString('en-US', {
-        minimumFractionDigits: dec === 4 ? 2 : dec,
-        maximumFractionDigits: dec,
+        minimumFractionDigits: minDec,
+        maximumFractionDigits: maxDec,
       });
       return sym ? `${sign}${sym}${formattedNum}` : `${sign}${formattedNum} ${code}`;
     }
@@ -399,7 +413,8 @@ export function formatValue(val) {
         const num = val.value * CURRENCY_RATES[cur] * tUnit.factor;
         const sym = DISPLAY_SYMBOLS[cur] || '';
         const dec = Math.abs(num) > 0 && Math.abs(num) < 0.01 ? 4 : 2;
-        const unitLabel = tUnit.label.replace(/s$/, '');
+        const singularMap = { days: 'day', weeks: 'week', hrs: 'hr', mins: 'min', secs: 's' };
+        const unitLabel = singularMap[tUnit.label] || tUnit.label;
         return `${sym}${num.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}${sym ? '' : ' ' + cur}/${unitLabel}`;
       }
     }
@@ -489,6 +504,20 @@ function convertValue(val, targetRaw) {
       return { kind: 'error', message: `Unknown timezone "${target}"` };
     }
     return { kind: 'time', epochMs: val.epochMs, timeZone: tz };
+  }
+
+  // Radix conversion (hex / bin / oct / dec)
+  if (lower === 'hex' || lower === 'bin' || lower === 'binary' || lower === 'oct' || lower === 'octal' || lower === 'dec' || lower === 'decimal') {
+    if (val.kind === 'quantity' && isDimensionless(val.dims)) {
+      const intVal = Math.trunc(val.value);
+      const sign = intVal < 0 ? '-' : '';
+      const abs = Math.abs(intVal);
+      if (lower === 'hex') return { kind: 'radix', value: intVal, formatted: `${sign}0x${abs.toString(16)}` };
+      if (lower === 'bin' || lower === 'binary') return { kind: 'radix', value: intVal, formatted: `${sign}0b${abs.toString(2)}` };
+      if (lower === 'oct' || lower === 'octal') return { kind: 'radix', value: intVal, formatted: `${sign}0o${abs.toString(8)}` };
+      return makeQuantity(val.value);
+    }
+    return { kind: 'error', message: `Cannot convert to ${target}` };
   }
 
   // Percent conversion
@@ -704,7 +733,7 @@ function tokenize(input) {
       continue;
     }
 
-    // Hex / Binary literals
+    // Hex / Binary / Octal literals
     if (input.slice(i, i + 2).toLowerCase() === '0x' && /[0-9a-fA-F]/.test(input[i + 2] || '')) {
       let j = i + 2;
       while (j < input.length && /[0-9a-fA-F_]/.test(input[j])) j++;
@@ -717,6 +746,14 @@ function tokenize(input) {
       let j = i + 2;
       while (j < input.length && /[01_]/.test(input[j])) j++;
       const num = parseInt(input.slice(i + 2, j).replace(/_/g, ''), 2);
+      tokens.push({ type: 'NUMBER', value: num });
+      i = j;
+      continue;
+    }
+    if (input.slice(i, i + 2).toLowerCase() === '0o' && /[0-7]/.test(input[i + 2] || '')) {
+      let j = i + 2;
+      while (j < input.length && /[0-7_]/.test(input[j])) j++;
+      const num = parseInt(input.slice(i + 2, j).replace(/_/g, ''), 8);
       tokens.push({ type: 'NUMBER', value: num });
       i = j;
       continue;
@@ -1050,6 +1087,7 @@ function parseAndEvalTokens(tokens, ctx) {
       if (!refVal || refVal.kind === 'error') {
         throw new Error(`Line ${t.value} has no numeric value`);
       }
+      ctx.usedLineRefs?.add(t.value);
       return refVal;
     }
 
@@ -1100,6 +1138,7 @@ function parseAndEvalTokens(tokens, ctx) {
         if (!refVal || refVal.kind === 'error') {
           throw new Error(`Line ${lineNum} has no numeric value`);
         }
+        ctx.usedLineRefs?.add(lineNum);
         return refVal;
       }
 
@@ -1134,9 +1173,11 @@ function parseAndEvalTokens(tokens, ctx) {
 
       // User variables (case-sensitive first, then lowercase)
       if (Object.prototype.hasOwnProperty.call(ctx.vars, name)) {
+        ctx.usedVars?.add(name);
         return ctx.vars[name];
       }
       if (Object.prototype.hasOwnProperty.call(ctx.vars, lower)) {
+        ctx.usedVars?.add(lower);
         return ctx.vars[lower];
       }
 
@@ -1207,7 +1248,9 @@ function applyMulDiv(left, right, op) {
     left.displayUnit &&
     right.displayUnit
   ) {
-    displayUnit = `${left.displayUnit}/${right.displayUnit.replace(/s$/, '')}`;
+    const singularMap = { days: 'day', weeks: 'week', hrs: 'hr', mins: 'min', secs: 's' };
+    const rUnit = singularMap[right.displayUnit] || right.displayUnit;
+    displayUnit = `${left.displayUnit}/${rUnit}`;
   }
 
   return makeQuantity(op === '*' ? lv * rv : lv / rv, cleaned, displayUnit);
@@ -1293,6 +1336,7 @@ export function evaluateExpression(rawExpr, ctx) {
     const candidate = convMatch[2].trim();
     const lower = candidate.toLowerCase();
     const isRate = /^(\$|[A-Za-z]{3})\/[A-Za-z]+$/.test(candidate);
+    const isRadix = lower === 'hex' || lower === 'bin' || lower === 'binary' || lower === 'oct' || lower === 'octal' || lower === 'dec' || lower === 'decimal';
     if (
       UNIT_DEFS[lower] ||
       TEMP_UNITS.has(lower) ||
@@ -1301,6 +1345,7 @@ export function evaluateExpression(rawExpr, ctx) {
       TIMEZONE_ALIASES[lower] ||
       lower === '%' ||
       lower === 'percent' ||
+      isRadix ||
       isRate
     ) {
       coreExpr = convMatch[1].trim();
@@ -1329,6 +1374,7 @@ export function evaluateDocument(text, options = {}) {
 
   const rawLines = text.split(/\r?\n/);
   const vars = {};
+  const varDefLines = {};
   const lineValues = [];
   let blockValues = [];
   const results = [];
@@ -1397,7 +1443,7 @@ export function evaluateDocument(text, options = {}) {
       exprToEval = assignMatch[2].trim();
     } else {
       // Label prefix: `With tax + tip: subtotal + 28%`, `Per person (4): prev / 4`, `4G speed: 12 Mbps`
-      const labelMatch = !/^https?:\/\//i.test(cleanLine) && cleanLine.match(/^([A-Za-z0-9][^:=]{0,44}):\s+(.+)$/);
+      const labelMatch = !/^https?:\/\//i.test(cleanLine) && cleanLine.match(/^([A-Za-z0-9][^:=]{0,120}):\s+(.+)$/);
       if (labelMatch) {
         label = labelMatch[1].trim();
         exprToEval = labelMatch[2].trim();
@@ -1407,7 +1453,9 @@ export function evaluateDocument(text, options = {}) {
       }
     }
 
-    const ctx = { vars, lineValues, blockValues, now, localTz };
+    const usedVars = new Set();
+    const usedLineRefs = new Set();
+    const ctx = { vars, lineValues, blockValues, now, localTz, usedVars, usedLineRefs };
     let val = null;
     let evalError = null;
 
@@ -1418,31 +1466,26 @@ export function evaluateDocument(text, options = {}) {
     }
 
     if (evalError) {
-      // Distinguish real math attempt vs plain English prose
-      const isExplicit = Boolean(assignMatch || label);
-      // If it's a single unknown word or prose sentence without math operators, treat silently as prose
-      const hasOperatorOrNum = /[0-9$€£¥₹₩₿+\-*/^%()@]/.test(exprToEval);
-      if (isExplicit || hasOperatorOrNum || looksLikeMath(exprToEval)) {
-        // Check if it's purely a prose line like "Remember to check logs" or "Meeting at 3"
-        const looksPureProse = !isExplicit && !/[=+\-*/^%()@$€£¥₹₩₿]/.test(exprToEval) && !/\b(in|to|as)\s+[A-Za-z°%]+$/i.test(exprToEval) && !/^\d/.test(exprToEval);
-        if (looksPureProse) {
-          lineValues.push(null);
-          results.push({ lineNumber: idx + 1, raw, kind: 'prose', formatted: '' });
-          continue;
-        }
-        const errVal = { kind: 'error', message: evalError };
-        lineValues.push(errVal);
-        results.push({
-          lineNumber: idx + 1,
-          raw,
-          kind: 'error',
-          error: evalError,
-          formatted: evalError,
-        });
+      // Distinguish real math attempt vs plain English prose (even on `Note: plain prose`)
+      const isAssignment = Boolean(assignMatch);
+      const hasMathSymbols = /[=+\-*/^%()@$€£¥₹₩₿]/.test(exprToEval);
+      const hasLeadingNum = /^\d/.test(exprToEval);
+      const hasConvPhrase = /\b(in|to|as)\s+[A-Za-z°%]+$/i.test(exprToEval);
+      const looksPureProse = !isAssignment && !hasMathSymbols && !hasLeadingNum && !hasConvPhrase;
+      if (looksPureProse) {
+        lineValues.push(null);
+        results.push({ lineNumber: idx + 1, raw, kind: 'prose', formatted: '' });
         continue;
       }
-      lineValues.push(null);
-      results.push({ lineNumber: idx + 1, raw, kind: 'prose', formatted: '' });
+      const errVal = { kind: 'error', message: evalError };
+      lineValues.push(errVal);
+      results.push({
+        lineNumber: idx + 1,
+        raw,
+        kind: 'error',
+        error: evalError,
+        formatted: evalError,
+      });
       continue;
     }
 
@@ -1468,6 +1511,7 @@ export function evaluateDocument(text, options = {}) {
     lineValues.push(val);
     if (assignVar) {
       vars[assignVar] = val;
+      varDefLines[assignVar] = idx + 1;
     }
 
     const isAggregateLine = /^(sum|total|avg|mean|count)\b/i.test(exprToEval);
@@ -1491,6 +1535,8 @@ export function evaluateDocument(text, options = {}) {
       badge,
       varName: assignVar,
       label,
+      deps: [...usedVars],
+      refLines: [...usedLineRefs],
       value: val,
       formatted,
     });
@@ -1524,5 +1570,29 @@ export function evaluateDocument(text, options = {}) {
   return {
     lines: results,
     variables: vars,
+    varDefLines,
+  };
+}
+
+/**
+ * Summarize compatible numeric values across a slice of evaluated lines (for selection totals).
+ */
+export function summarizeLineRange(linesSlice) {
+  const vals = (linesSlice || [])
+    .filter((l) => l && l.kind !== 'aggregate' && l.value?.kind === 'quantity')
+    .map((l) => l.value);
+  if (vals.length < 2) return null;
+
+  const lastTyped = [...vals].reverse().find((v) => !isDimensionless(v.dims));
+  const anchor = lastTyped || vals[vals.length - 1];
+  const compatible = vals.filter((v) => dimsEqual(v.dims, anchor.dims));
+  if (compatible.length < 2) return null;
+
+  const sum = compatible.reduce((a, v) => a + v.value, 0);
+  const avg = sum / compatible.length;
+  return {
+    count: compatible.length,
+    sum: formatValue(makeQuantity(sum, anchor.dims, anchor.displayUnit)),
+    avg: formatValue(makeQuantity(avg, anchor.dims, anchor.displayUnit)),
   };
 }

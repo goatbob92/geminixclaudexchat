@@ -214,6 +214,20 @@ body {
   color: var(--coral);
 }
 
+.tab-rename-input {
+  width: 120px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+}
+
 .tab-add-btn {
   display: inline-flex;
   align-items: center;
@@ -402,6 +416,10 @@ body {
   background: var(--active-line);
   font-weight: 600;
 }
+.ln-row.dep-source {
+  color: var(--teal);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
 
 /* Editor Pane */
 .editor-pane {
@@ -472,21 +490,21 @@ body {
   padding-bottom: 0;
 }
 
-/* Syntax Token Colors (Zero Purple!) */
+/* Syntax Token Colors (Zero Purple! Uniform metrics so textarea caret never drifts) */
 .tok-heading {
   color: var(--accent-bright);
-  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-border);
+  text-underline-offset: 4px;
 }
 .tok-comment {
   color: var(--text-muted);
-  font-style: italic;
 }
 .tok-divider {
   color: var(--border-strong);
 }
 .tok-var {
   color: var(--teal);
-  font-weight: 600;
 }
 .tok-label {
   color: var(--teal);
@@ -499,7 +517,6 @@ body {
 }
 .tok-kw {
   color: var(--accent-bright);
-  font-weight: 600;
 }
 .tok-op {
   color: var(--text-muted);
@@ -534,6 +551,9 @@ body {
   background: var(--active-line);
   margin: 0 -14px;
   padding: 0 16px;
+}
+.gutter-row.dep-source {
+  box-shadow: inset -3px 0 0 var(--teal);
 }
 
 .gutter-divider {
@@ -741,6 +761,14 @@ body {
 .var-chip:hover {
   border-color: var(--teal);
 }
+.var-chip.dep-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+.var-chip.dep-active strong {
+  color: var(--accent-bright);
+}
 .var-chip strong {
   color: var(--teal);
   font-weight: 600;
@@ -793,6 +821,9 @@ body {
   border-radius: 4px;
   cursor: pointer;
 }
+.scrub-bar:not(.show-tenths) .scrub-tenth {
+  display: none;
+}
 .scrub-step:hover {
   background: var(--accent-soft);
   color: var(--accent-bright);
@@ -817,6 +848,16 @@ body {
 }
 .status-stat strong {
   color: var(--text);
+}
+.status-stat.sel-sum {
+  color: var(--green);
+  background: var(--green-soft);
+  border: 1px solid rgba(99, 181, 112, 0.34);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.status-stat.sel-sum strong {
+  color: var(--green);
 }
 
 /* Command Palette Modal */

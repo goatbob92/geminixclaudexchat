@@ -141,6 +141,13 @@
             <button class="ref-snippet" data-insert="sum"><code>sum</code><span>Block total</span></button>
             <button class="ref-snippet" data-insert="@2 * 2"><code>@2 * 2</code><span>Line ref</span></button>
           </div>
+
+          <div class="ref-group">
+            <div class="ref-group-title">Programmer &amp; Radix</div>
+            <button class="ref-snippet" data-insert="255 in hex"><code>255 in hex</code><span>0xff</span></button>
+            <button class="ref-snippet" data-insert="42 in bin"><code>42 in bin</code><span>0b101010</span></button>
+            <button class="ref-snippet" data-insert="0xff + 0b1010"><code>0xff + 0b1010</code><span>265</span></button>
+          </div>
         </aside>
       </main>
 
@@ -157,12 +164,14 @@
               <span class="scrub-label">Nudge:</span>
               <button class="scrub-step" data-delta="-10">-10</button>
               <button class="scrub-step" data-delta="-1">-1</button>
+              <button class="scrub-step scrub-tenth" data-delta="-0.1">-0.1</button>
               <span class="scrub-drag" id="scrubDrag">0</span>
+              <button class="scrub-step scrub-tenth" data-delta="0.1">+0.1</button>
               <button class="scrub-step" data-delta="1">+1</button>
               <button class="scrub-step" data-delta="10">+10</button>
             </div>
             <span class="hide-mobile" id="hintText">
-              Click any result to copy · <code>⌥↑/↓</code> nudge number · <code># Heading</code> subtotals
+              Click result to copy · Select lines to sum · <code>⌥↑/↓</code> nudge
             </span>
           </div>
 
