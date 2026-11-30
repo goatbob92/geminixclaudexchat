@@ -216,22 +216,29 @@ function render(view, camera, cameraAltitude, ghost) {
       project(3.1, exitBase + cutExitFloor, ridgeEnd),
       project(0.85, exitBase + cutExitFloor, ridgeEnd),
     ], '#c38b4e');
-    face(0.85, cutCeiling, 3.1, 5.7, '#986b3f');
-    face(0.85, cutCeiling, 3.1, cutCeiling + 0.32, '#ffd46f');
+    if (distance < gate) {
+      face(0.85, cutCeiling, 3.1, 5.7, '#986b3f');
+      face(0.85, cutCeiling, 3.1, cutCeiling + 0.32, '#ffd46f');
+    }
 
     if (distance > gate - 40 && view.x > 1.05 && view.x < 2.9) {
       const [markerX, markerY] = project(view.x, exitBase + view.altitude, ridgeEnd);
-      const [, lipY] = project(view.x, exitBase + cutExitFloor, ridgeEnd);
-      const clearsLip = view.altitude >= cutExitFloor + 0.18;
-      ctx.strokeStyle = ctx.fillStyle = clearsLip ? '#c6ffeb' : '#ffd46f';
+      const lipClearance = cutExitFloor + 0.18;
+      const [, lipY] = project(view.x, exitBase + lipClearance, ridgeEnd);
+      const clearsLip = view.altitude >= lipClearance;
+      ctx.strokeStyle = ctx.fillStyle = clearsLip ? '#c6ffeb' : '#ff8274';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
+      ctx.moveTo(markerX - 6, lipY);
+      ctx.lineTo(markerX + 6, lipY);
       ctx.moveTo(markerX, lipY);
       ctx.lineTo(markerX, markerY);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(markerX, markerY, 3.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#172332';
+      ctx.stroke();
     }
 
     if (distance < gate - 7) {
