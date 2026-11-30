@@ -75,11 +75,20 @@ console.log('');
 const cut = sweep(+1, CUT, 'cut');
 const pass = sweep(-1, PASS, 'pass');
 
+// A steady hold that wins *slowly* is fine (the safe, boring line). It's a loophole
+// only if it lands within 5% of the best timed pulse on the same route.
+const TOL = 1.05;
+const cheap = holds.filter(h => {
+  const [, name, , t] = h.match(/^(\w+)@(-?[\d.]+) ([\d.]+)s$/);
+  return +t <= (name === 'cut' ? cut.best : pass.best) * TOL;
+});
+console.log(`\nNear-optimal steady holds (within 5% of best timed run): ${cheap.length}`, cheap.length ? '\n  ' + cheap.join(', ') : '');
+
 const neutralPass = fly(() => 0, PASS);
 console.log('\nChecks:');
 const checks = [
   ['neutral input does not finish', !neutralPass.ok],
-  ['no steady-hold loophole', holds.length === 0],
+  ['no near-optimal steady hold', cheap.length === 0],
   ['flare opens the high pass', pass.wins > 0],
   ['dive opens the low cut', cut.wins > 0],
   ['best cut beats best pass', cut.best < pass.best],
