@@ -11,12 +11,16 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 header { position: absolute; inset: 20px 20px auto; pointer-events: none; text-shadow: 0 1px 6px #102b35; }
 h1 { margin: 0 0 4px; font-size: 20px; }
 p { margin: 0; }
-button { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 30px; border: 0; border-radius: 8px; background: #fff; color: #102b35; font: bold 16px system-ui; }
+.controls { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; white-space: nowrap; }
+button { padding: 12px 20px; border: 0; border-radius: 8px; background: #fff; color: #102b35; font: bold 16px system-ui; }
 </style>
 <main>
   <canvas aria-label="Mountain flight course"></canvas>
   <header><h1>Mountain flight test</h1><p id="status" aria-live="polite">Drag or use arrow keys. Up flares and slows you down. Down dives and builds speed.</p></header>
-  <button id="fly">Fly</button>
+  <div class="controls">
+    <button id="fly">Fly</button>
+    <button id="share" hidden>Share run</button>
+  </div>
 </main>
 <script src="../harness/harness.js"></script>
 <script src="flight.js"></script>

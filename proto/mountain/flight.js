@@ -4,8 +4,14 @@ const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
 const status = document.querySelector('#status');
 const fly = document.querySelector('#fly');
-const seed = 42;
+const share = document.querySelector('#share');
 const hz = 60;
+const incoming = HARNESS.readChallenge();
+const challenge = incoming?.hz === hz && Number.isInteger(incoming.seed) &&
+  incoming.inputs.length > 0 && incoming.inputs.length <= hz * 14 &&
+  incoming.inputs.every(pair => Array.isArray(pair) && pair.length === 2 &&
+    pair.every(value => Number.isFinite(value) && Math.abs(value) <= 1)) ? incoming : null;
+const seed = challenge?.seed ?? 42;
 const cruise = 23;
 const ridgeEnd = 107;
 const cutFloor = 0.72;
@@ -20,8 +26,8 @@ const noise = (x, z) => {
   return n - Math.floor(n);
 };
 
-let width, height, focal, x, velocity, camera, tick, active, shortcut, recorder, inputs;
-let distance, altitude, speed, pitch, cameraAltitude;
+let width, height, focal, camera, tick, active, shortcut, recorder, inputs;
+let pilot, ghost, cameraAltitude;
 let pointer = null;
 let drag = 0;
 let dragPitch = 0;
@@ -29,13 +35,16 @@ let previousTime;
 let accumulator = 0;
 const keys = new Set();
 
+function freshFlight() {
+  return { x: -4.3, velocity: 0, distance: 0, pitch: 0, altitude: 3.5, speed: cruise };
+}
+
 function reset() {
-  x = -4.3;
-  velocity = 0;
-  camera = x;
-  distance = pitch = 0;
-  altitude = cameraAltitude = 3.5;
-  speed = cruise;
+  pilot = freshFlight();
+  ghost = challenge ? freshFlight() : null;
+  camera = pilot.x;
+  cameraAltitude = pilot.altitude;
+  share.hidden = true;
   tick = accumulator = 0;
   previousTime = undefined;
   active = shortcut = false;
@@ -51,23 +60,31 @@ function start() {
   status.textContent = 'Flare up for the high pass. Dive down for the low cut.';
 }
 
-function stop(message) {
+function stop(message, finished = false) {
   active = false;
   status.textContent = message;
   fly.textContent = 'Retry';
   fly.hidden = false;
+  share.hidden = !finished;
+  share.textContent = 'Share run';
+}
+
+function advance(flight, input, pitchInput) {
+  flight.velocity += (input * 9 - flight.velocity) * 0.12;
+  flight.x = clamp(flight.x + flight.velocity / hz, -8.5, 6.8);
+  flight.pitch += (pitchInput - flight.pitch) * 0.055;
+  flight.speed += (cruise + flight.pitch * 12 - flight.speed) * 0.035;
+  flight.altitude += (-flight.pitch * 2.8 + (3.5 - flight.altitude) * 0.24) / hz;
+  flight.distance += flight.speed / hz;
 }
 
 function step(input, pitchInput) {
   inputs.push([input, pitchInput]);
-  velocity += (input * 9 - velocity) * 0.12;
-  x = clamp(x + velocity / hz, -8.5, 6.8);
-  pitch += (pitchInput - pitch) * 0.055;
-  speed += (cruise + pitch * 12 - speed) * 0.035;
-  altitude += (-pitch * 2.8 + (3.5 - altitude) * 0.24) / hz;
+  advance(pilot, input, pitchInput);
+  if (ghost && tick < challenge.inputs.length) advance(ghost, ...challenge.inputs[tick]);
+  const { x, altitude, distance } = pilot;
   camera += (x - camera) * 0.055;
   cameraAltitude += (altitude - cameraAltitude) * 0.04;
-  distance += speed / hz;
   tick++;
 
   if (altitude < 0.32) {
@@ -93,7 +110,7 @@ function step(input, pitchInput) {
     }
   }
   if (distance >= finish) {
-    stop((shortcut ? 'Low cut' : 'High pass') + ' · ' + (tick / hz).toFixed(2) + ' s');
+    stop((shortcut ? 'Low cut' : 'High pass') + ' · ' + (tick / hz).toFixed(2) + ' s', true);
   }
 }
 
@@ -179,10 +196,18 @@ function render(distance) {
     }
   }
 
-  const [pilotX, pilotY] = project(x, terrainY(0, distance) + altitude, distance + 1);
+  if (ghost && tick > 0 && tick <= challenge.inputs.length &&
+      ghost.distance >= distance - 2 && (ghost.distance < gate || distance >= gate)) {
+    const [ghostX, ghostY] = project(ghost.x, terrainY(0, ghost.distance) + ghost.altitude, ghost.distance + 1);
+    const size = 19 * Math.min(1, 6 / (ghost.distance - distance + 6));
+    polygon([[ghostX - size, ghostY + size / 3], [ghostX, ghostY - size / 2],
+      [ghostX + size, ghostY + size / 3], [ghostX, ghostY]], 'rgba(160, 238, 255, 0.7)');
+  }
+
+  const [pilotX, pilotY] = project(pilot.x, terrainY(0, distance) + pilot.altitude, distance + 1);
   ctx.save();
   ctx.translate(pilotX, pilotY);
-  ctx.rotate(velocity * 0.043);
+  ctx.rotate(pilot.velocity * 0.043);
   polygon([[-24, 7], [-14, -4], [-5, -3], [0, -12], [5, -3], [14, -4], [24, 7], [0, 3]], '#ffe6ac');
   polygon([[-5, 1], [0, -8], [5, 1], [0, 8]], '#253b4a');
   ctx.restore();
@@ -211,13 +236,21 @@ function frame(time) {
       step(steer, tilt);
       accumulator -= 1 / hz;
     }
+    const { x, distance } = pilot;
     recorder.frame(time, [camera, cameraAltitude - distance * 0.047, distance], steer, [x]);
   }
-  render(distance);
+  render(pilot.distance);
   requestAnimationFrame(frame);
 }
 
 fly.addEventListener('click', start);
+share.addEventListener('click', async () => {
+  const run = window.mountain;
+  const result = await HARNESS.shareRun(run, 'Race my Mountain run.');
+  if (run !== window.mountain) return;
+  if (result === 'copied') share.textContent = 'Link copied';
+  else if (result !== 'shared' && result !== 'cancelled') window.prompt('Copy challenge link', result);
+});
 let originX, originY;
 canvas.addEventListener('pointerdown', event => {
   if (!active || pointer !== null) return;
@@ -245,5 +278,9 @@ addEventListener('keyup', event => keys.delete(event.key));
 addEventListener('blur', () => keys.clear());
 addEventListener('resize', resize);
 reset();
+if (challenge) {
+  fly.textContent = 'Race ghost';
+  status.textContent = 'Race the blue ghost. Drag up to flare or down to dive.';
+}
 resize();
 requestAnimationFrame(frame);
