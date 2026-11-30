@@ -49,14 +49,24 @@ for (const p of [0.25, -0.25]) {
 }
 
 // Steady holds: any constant pitch that wins with zero timing is a loophole.
+// Pitch is quantized to k/127 before it reaches the sim (and in share links),
+// so sweeping every k in -127..127 covers every steady hold a player can make.
 const holds = [];
-for (let p = -1; p <= 1.0001; p += 0.05) {
+for (let k = -127; k <= 127; k++) {
+  const p = k / 127;
   for (const [lane, name] of [[PASS, 'pass'], [CUT, 'cut']]) {
     const r = fly(() => p, lane);
-    if (r.ok && r.route === name) holds.push({ name, p, time: r.time, label: `${name}@${p.toFixed(2)} ${r.time.toFixed(2)}s` });
+    if (r.ok && r.route === name) holds.push({ name, p, time: r.time, label: `${name}@${p.toFixed(3)} ${r.time.toFixed(2)}s` });
   }
 }
-console.log(`\nSteady holds that win: ${holds.length}`, holds.length ? '\n  ' + holds.map(h => h.label).join(', ') : '');
+const holdSummary = name => {
+  const hs = holds.filter(h => h.name === name);
+  if (!hs.length) return `${name}: none`;
+  const ps = hs.map(h => h.p), ts = hs.map(h => h.time);
+  return `${name}: ${hs.length} (pitch ${Math.min(...ps).toFixed(3)}..${Math.max(...ps).toFixed(3)}, ` +
+    `${Math.min(...ts).toFixed(2)}–${Math.max(...ts).toFixed(2)} s)`;
+};
+console.log(`\nSteady holds that win: ${holds.length} (every k/127 pitch)\n  ${holdSummary('pass')}\n  ${holdSummary('cut')}`);
 
 // Timed full-stick pulses: start t0, duration d, magnitude m (+dive / -flare).
 function sweep(sign, lane, name) {
