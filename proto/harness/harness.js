@@ -110,14 +110,19 @@
     let se = 0, cnt = 0; const W = 4;
     for (let i = W; i < n - W; i++) {
       if (inShake(frames[i].t)) continue;
-      // Fit a line against real timestamps (not frame index), so uneven frame
-      // times with smooth motion don't read as jitter; only position error does.
-      let mt = 0; for (let k = -W; k <= W; k++) mt += frames[i + k].t; mt /= 2 * W + 1;
-      let stt = 0; for (let k = -W; k <= W; k++) { const u = frames[i + k].t - mt; stt += u * u; }
+      // Fit a parabola against real timestamps (not frame index), so uneven frame
+      // times and smooth eased pans/orbits don't read as jitter; only position error does.
+      const t0 = frames[i].t, N = 2 * W + 1;
+      let s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+      for (let k = -W; k <= W; k++) { const u = (frames[i + k].t - t0) / 16; s1 += u; s2 += u * u; s3 += u * u * u; s4 += u * u * u * u; }
+      const det = N * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
       for (let a = 0; a < 3; a++) {
-        let s = 0, sty = 0;
-        for (let k = -W; k <= W; k++) { const y = frames[i + k].cam[a]; s += y; sty += (frames[i + k].t - mt) * y; }
-        const fit = s / (2 * W + 1) + (stt > 0 ? sty / stt : 0) * (frames[i].t - mt);
+        let y0 = 0, y1 = 0, y2 = 0;
+        for (let k = -W; k <= W; k++) { const u = (frames[i + k].t - t0) / 16, y = frames[i + k].cam[a]; y0 += y; y1 += u * y; y2 += u * u * y; }
+        // Value of the fitted parabola at u = 0 (Cramer's rule for the constant term).
+        const fit = Math.abs(det) > 1e-9
+          ? (y0 * (s2 * s4 - s3 * s3) - s1 * (y1 * s4 - s3 * y2) + s2 * (y1 * s3 - s2 * y2)) / det
+          : y0 / N;
         const d = frames[i].cam[a] - fit; se += d * d;
       }
       cnt++;
