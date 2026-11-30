@@ -152,6 +152,32 @@ test('programmer radix, unix epoch, mod, and throughput formatting', () => {
   assert.equal(sel.count, 2);
 });
 
+test('bitwise operators, epoch arithmetic, radix vars, and universal prev', () => {
+  assert.equal(evalLine('1 << 10').formatted, '1,024');
+  assert.equal(evalLine('(1 << 20) B in MiB').formatted, '1 MiB');
+  assert.equal(evalLine('0xff & 0x0f in hex').formatted, '0xf');
+  assert.equal(evalLine('0b1010 | 0b0101 in bin').formatted, '0b1111');
+  assert.equal(evalLine('xor(0b1100, 0b1010) in bin').formatted, '0b110');
+
+  const doc = evaluateDocument([
+    't = now in unix',
+    't + 3600',
+    'prev in UTC',
+    'mask = 255 in hex',
+    'mask & 0x0f',
+    '72 F in C',
+    'prev',
+  ].join('\n'), { now: FIXED_NOW, localTz: 'America/Los_Angeles' });
+
+  assert.equal(doc.lines[0].formatted, '1796062800');
+  assert.equal(doc.lines[1].formatted, '1796066400');
+  assert.equal(doc.lines[2].formatted, 'Nov 30, 2026, 7:20 PM UTC (19:20)');
+  assert.deepEqual(doc.lines[2].refLines, [2]);
+  assert.equal(doc.lines[3].formatted, '0xff');
+  assert.equal(doc.lines[4].formatted, '15');
+  assert.equal(doc.lines[6].formatted, '22.2222 °C');
+});
+
 test('all built-in templates evaluate cleanly with zero errors', () => {
   for (const [key, tpl] of Object.entries(TEMPLATES)) {
     const res = evaluateDocument(tpl.content, { now: FIXED_NOW, localTz: 'America/Los_Angeles' });
