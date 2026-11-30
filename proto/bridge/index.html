@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bridge Proto — 3D Truss & Shifting Load</title>
+  <style>
+    :root {
+      --bg: #0b1018;
+      --panel: rgba(15, 22, 34, 0.9);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; touch-action: none;
+    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+      font-size: 13px; gap: 8px; flex-shrink: 0;
+    }
+    .title { font-weight: 700; letter-spacing: 0.03em; }
+    .sub { color: var(--muted); font-size: 12px; }
+    .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.7); font-size: 12px; font-weight: 600;
+    }
+    .pill.ok { border-color: var(--ok); color: #86efac; }
+    .pill.fail { border-color: var(--danger); color: #fca5a5; }
+    .pill.warn { border-color: var(--warn); color: #fde68a; }
+    main { position: relative; flex: 1; min-height: 0; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #banner {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      padding: 6px 12px; border-radius: 8px; background: var(--panel);
+      border: 1px solid var(--border); font-size: 12px; font-weight: 600;
+      pointer-events: none; text-align: center; max-width: 92vw;
+    }
+    #legend {
+      position: absolute; bottom: 10px; left: 10px;
+      padding: 6px 10px; border-radius: 8px; background: rgba(11, 16, 24, 0.78);
+      border: 1px solid var(--border); font-size: 11px; color: var(--muted);
+      pointer-events: none; line-height: 1.45;
+    }
+    footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--border);
+      gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+    }
+    .btn-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    button {
+      appearance: none; border: 1px solid var(--border); border-radius: 8px;
+      background: #1e293b; color: var(--text); padding: 9px 13px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.active { background: #334155; border-color: var(--accent); color: #7dd3fc; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <div class="title">BRIDGE // LOAD SHIFT PROTO</div>
+      <div class="sub">Tap 2 sockets to place each brace (2 max). Watch for the cargo shift.</div>
+    </div>
+    <div class="pills">
+      <span id="bracePill" class="pill">Braces: 0 / 2</span>
+      <span id="statusPill" class="pill">Inspect &amp; Brace</span>
+    </div>
+  </header>
+
+  <main>
+    <canvas id="view"></canvas>
+    <div id="banner">Tap any glowing socket to start a brace · Drag background to tilt 3D view</div>
+    <div id="legend">
+      <div><span style="color:#f59e0b">■</span> Cracked member &nbsp; <span style="color:#38bdf8">■</span> Your brace</div>
+      <div>Stress: <span style="color:#94a3b8">Low</span> → <span style="color:#f59e0b">High</span> → <span style="color:#ef4444">Snap!</span></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="btn-group">
+      <button id="undoBtn">Undo</button>
+      <button id="clearBtn">Clear</button>
+      <button id="slowBtn">0.4x Slow-Mo</button>
+      <button id="angleBtn">View: 3/4</button>
+    </div>
+    <div class="btn-group">
+      <button id="resetRunBtn" style="display:none">Edit Braces</button>
+      <button id="driveBtn" class="primary">DRIVE TRUCK</button>
+    </div>
+  </footer>
+</div>
+
+<script type="module">
+import {
+  FIXED_DT,
+  createBridgeScenario,
+  getTruckState,
+  stepBridgeFrame,
+} from './solver.js';
+
+const canvas = document.getElementById('view');
+const ctx = canvas.getContext('2d');
+const bracePill = document.getElementById('bracePill');
+const statusPill = document.getElementById('statusPill');
+const banner = document.getElementById('banner');
+const undoBtn = document.getElementById('undoBtn');
+const clearBtn = document.getElementById('clearBtn');
+const slowBtn = document.getElementById('slowBtn');
+const angleBtn = document.getElementById('angleBtn');
+const resetRunBtn = document.getElementById('resetRunBtn');
+const driveBtn = document.getElementById('driveBtn');
+
+const DURATION = 6.0;
+const PRESET_ANGLES = [
+  { label: '3/4', yaw: -0.46, pitch: 0.34 },
+  { label: 'Side', yaw: 0.0, pitch: 0.14 },
+  { label: 'Top-3/4', yaw: -0.58, pitch: 0.62 },
+];
+
+let angleIdx = 0;
+let camYaw = PRESET_ANGLES[0].yaw;
+let camPitch = PRESET_ANGLES[0].pitch;
+
+let sim = createBridgeScenario();
+let braces = []; // array of [idA, idB]
+let selectedSocket = null;
+let mode = 'build'; // 'build' | 'running' | 'done'
+let simTime = 0;
+let slowMo = false;
+let firstFailure = null;
+let collapsed = false;
+let truck = getTruckState(0, DURATION);
+let lastFrameMs = performance.now();
+let accum = 0;
+
+// Cached projected socket screen coordinates for reliable touch picking
+let screenSockets = [];
+
+function rebuildScenario(keepBraces = true) {
+  sim = createBridgeScenario();
+  if (!keepBraces) braces = [];
+  for (const [idA, idB] of braces) {
+    const a = sim.byId[idA];
+    const b = sim.byId[idB];
+    sim.members.push({
+      id: `brace:${idA}-${idB}`,
+      a,
+      b,
+      restLen: Math.hypot(
+        sim.nodes[b].x - sim.nodes[a].x,
+        sim.nodes[b].y - sim.nodes[a].y,
+        sim.nodes[b].z - sim.nodes[a].z
+      ),
+      compliance: 6.0e-8,
+      maxTension: 58000,
+      maxCompression: 48000,
+      kind: 'brace',
+      broken: false,
+      force: 0,
+      ratio: 0,
+      peakRatio: 0,
+      lambda: 0,
+    });
+  }
+  for (let s = 0; s < 30; s++) stepBridgeFrame(sim, null, false, 0);
+  for (const m of sim.members) m.peakRatio = 0;
+  simTime = 0;
+  firstFailure = null;
+  collapsed = false;
+  truck = getTruckState(0, DURATION);
+  updateUI();
+}
+
+function updateUI() {
+  bracePill.textContent = `Braces: ${braces.length} / 2`;
+  undoBtn.disabled = mode !== 'build' || (braces.length === 0 && !selectedSocket);
+  clearBtn.disabled = mode !== 'build' || (braces.length === 0 && !selectedSocket);
+
+  if (mode === 'build') {
+    driveBtn.textContent = 'DRIVE TRUCK';
+    driveBtn.disabled = false;
+    resetRunBtn.style.display = 'none';
+    statusPill.className = 'pill';
+    statusPill.textContent = 'Build Mode';
+    if (selectedSocket) {
+      banner.textContent = `Selected ${selectedSocket} — tap a second socket to connect brace`;
+    } else if (braces.length < 2) {
+      banner.textContent = `Tap any socket to place brace ${braces.length + 1} of 2 · Drag sky to orbit`;
+    } else {
+      banner.textContent = '2 braces placed — hit DRIVE TRUCK to test against the load shift';
+    }
+  } else if (mode === 'running') {
+    driveBtn.textContent = 'Running...';
+    driveBtn.disabled = true;
+    resetRunBtn.style.display = 'inline-block';
+    statusPill.className = truck.shifted ? 'pill warn' : 'pill';
+    statusPill.textContent = truck.shifted ? 'LOAD SHIFTED FAR!' : 'Crossing...';
+    banner.textContent = truck.shifted
+      ? `⚠ Cargo shifted to FAR girder (x = ${truck.x.toFixed(1)}m)!`
+      : `Truck crossing (x = ${truck.x.toFixed(1)}m / 9.7m)`;
+  } else {
+    driveBtn.textContent = 'RETRY RUN';
+    driveBtn.disabled = false;
+    resetRunBtn.style.display = 'inline-block';
+    if (!collapsed && !firstFailure) {
+      statusPill.className = 'pill ok';
+      statusPill.textContent = 'SPAN HELD!';
+      const peak = Math.max(...sim.members.map((m) => m.peakRatio));
+      banner.textContent = `✓ Truck crossed! Peak member stress: ${(peak * 100).toFixed(0)}% of limit.`;
+    } else {
+      statusPill.className = 'pill fail';
+      statusPill.textContent = 'COLLAPSED';
+      if (firstFailure) {
+        const why = firstFailure.mode === 'tension_snap' ? 'Tension Snap' : 'Compression Buckle';
+        const phase = firstFailure.shifted ? 'AFTER load shifted to far side' : 'BEFORE load shift';
+        banner.textContent = `✕ ${firstFailure.memberId} failed (${why}) @ ${firstFailure.truckX}m ${phase}`;
+      } else {
+        banner.textContent = '✕ Deck sagged past failure limit.';
+      }
+    }
+  }
+}
+
+function project(x, y, z, w, h) {
+  // Center bridge at (5, 0.5, 0)
+  const cx = x - 5.0;
+  const cy = y - 0.5;
+  const cz = z;
+
+  const cosY = Math.cos(camYaw);
+  const sinY = Math.sin(camYaw);
+  const rx = cx * cosY - cz * sinY;
+  const rz1 = cx * sinY + cz * cosY;
+
+  const cosP = Math.cos(camPitch);
+  const sinP = Math.sin(camPitch);
+  const ry = cy * cosP - rz1 * sinP;
+  const rz = cy * sinP + rz1 * cosP;
+
+  const camDist = 14.5;
+  const zDepth = camDist + rz;
+  const fov = Math.min(w * 0.92, h * 1.45);
+  const scale = fov / Math.max(2, zDepth);
+  return {
+    sx: w * 0.5 + rx * scale,
+    sy: h * 0.52 - ry * scale,
+    depth: zDepth,
+    scale,
+  };
+}
+
+function stressColor(m) {
+  if (m.broken) return '#ef4444';
+  if (m.kind === 'brace') {
+    const r = Math.min(1, Math.abs(m.ratio));
+    if (r < 0.5) return '#38bdf8';
+    return r < 0.85 ? '#f59e0b' : '#ef4444';
+  }
+  const r = Math.min(1, Math.abs(m.ratio));
+  if (m.kind === 'damaged' && mode === 'build') return '#f59e0b';
+  if (r < 0.45) return m.kind === 'damaged' ? '#fbbf24' : '#94a3b8';
+  if (r < 0.78) return '#f59e0b';
+  return '#ef4444';
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function render() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.width / dpr;
+  const h = canvas.height / dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Sky / canyon backdrop
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#09111e');
+  grad.addColorStop(0.65, '#111c2d');
+  grad.addColorStop(1, '#070b12');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Project all nodes
+  const projNodes = sim.nodes.map((n) => project(n.x, n.y, n.z, w, h));
+
+  // Draw canyon walls & center pier support visually
+  const pPier = projNodes[sim.byId.pierMid];
+  const pLeftF = projNodes[sim.byId.dF0];
+  const pRightF = projNodes[sim.byId.dF4];
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  ctx.lineTo(0, pLeftF.sy);
+  ctx.lineTo(pLeftF.sx + 10, pLeftF.sy);
+  ctx.lineTo(pLeftF.sx + 10, h);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(w, h);
+  ctx.lineTo(w, pRightF.sy);
+  ctx.lineTo(pRightF.sx - 10, pRightF.sy);
+  ctx.lineTo(pRightF.sx - 10, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Center rock pier column under pierMid
+  ctx.fillStyle = 'rgba(51, 65, 85, 0.7)';
+  ctx.fillRect(pPier.sx - 14, pPier.sy, 28, h - pPier.sy);
+
+  // Draw translucent road deck quads
+  for (let i = 0; i < 4; i++) {
+    const f0 = projNodes[sim.byId[`dF${i}`]];
+    const f1 = projNodes[sim.byId[`dF${i + 1}`]];
+    const b1 = projNodes[sim.byId[`dB${i + 1}`]];
+    const b0 = projNodes[sim.byId[`dB${i}`]];
+    ctx.fillStyle = 'rgba(51, 65, 85, 0.32)';
+    ctx.beginPath();
+    ctx.moveTo(f0.sx, f0.sy);
+    ctx.lineTo(f1.sx, f1.sy);
+    ctx.lineTo(b1.sx, b1.sy);
+    ctx.lineTo(b0.sx, b0.sy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Sort members painter's order (far to near)
+  const sortedMembers = sim.members
+    .map((m, idx) => {
+      const pa = projNodes[m.a];
+      const pb = projNodes[m.b];
+      return { m, idx, pa, pb, depth: (pa.depth + pb.depth) * 0.5 };
+    })
+    .sort((a, b) => b.depth - a.depth);
+
+  for (const item of sortedMembers) {
+    const { m, pa, pb } = item;
+    ctx.save();
+    ctx.strokeStyle = stressColor(m);
+    ctx.lineWidth = m.kind === 'brace' ? 4.5 : m.kind === 'damaged' ? 3.5 : 2.8;
+    if (m.broken) {
+      ctx.setLineDash([5, 6]);
+      ctx.globalAlpha = 0.55;
+    } else if (m.kind === 'damaged') {
+      ctx.setLineDash([7, 4]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(pa.sx, pa.sy);
+    ctx.lineTo(pb.sx, pb.sy);
+    ctx.stroke();
+
+    // Highlight exact first failed member
+    if (firstFailure && firstFailure.memberId === m.id) {
+      const mx = (pa.sx + pb.sx) * 0.5;
+      const my = (pa.sy + pb.sy) * 0.5;
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Draw truck & shifting cargo
+  if (mode !== 'build') {
+    const bay = Math.max(0, Math.min(3, Math.floor(truck.x / 2.5)));
+    const tx = Math.max(0, Math.min(1, (truck.x - bay * 2.5) / 2.5));
+    const wzB = (truck.zOffset + 1) * 0.5;
+    const nF0 = sim.nodes[sim.byId[`dF${bay}`]];
+    const nF1 = sim.nodes[sim.byId[`dF${bay + 1}`]];
+    const nB0 = sim.nodes[sim.byId[`dB${bay}`]];
+    const nB1 = sim.nodes[sim.byId[`dB${bay + 1}`]];
+    const yFront = nF0.y * (1 - tx) + nF1.y * tx;
+    const yBack = nB0.y * (1 - tx) + nB1.y * tx;
+    const deckY = yFront * (1 - wzB) + yBack * wzB;
+
+    const tc = project(truck.x, deckY + 0.45, 0, w, h);
+    const tCargo = project(truck.x, deckY + 0.72, truck.zOffset * 0.75, w, h);
+    const sz = tc.scale * 0.42;
+
+    // Truck chassis
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(tc.sx - sz * 1.4, tc.sy - sz * 0.5, sz * 2.8, sz * 0.85);
+    // Cab
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(tc.sx + sz * 0.65, tc.sy - sz * 0.9, sz * 0.75, sz * 0.6);
+    // Shifting cargo block
+    ctx.fillStyle = truck.shifted ? '#ef4444' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(tCargo.sx, tCargo.sy, sz * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Draw tappable sockets in build mode
+  screenSockets = [];
+  if (mode === 'build') {
+    for (const id of sim.sockets) {
+      const idx = sim.byId[id];
+      const p = projNodes[idx];
+      const isSelected = selectedSocket === id;
+      const isPier = id === 'pierMid';
+      const r = isSelected ? 10 : 7;
+
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? 'rgba(56, 189, 248, 0.35)' : 'rgba(56, 189, 248, 0.14)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = isSelected ? '#38bdf8' : isPier ? '#a78bfa' : '#0ea5e9';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.stroke();
+
+      screenSockets.push({ id, sx: p.sx, sy: p.sy });
+    }
+  }
+}
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastFrameMs) / 1000);
+  lastFrameMs = now;
+
+  if (mode === 'running') {
+    accum += dt * (slowMo ? 0.4 : 1.0);
+    while (accum >= FIXED_DT && mode === 'running') {
+      accum -= FIXED_DT;
+      truck = getTruckState(simTime, DURATION);
+      const fail = stepBridgeFrame(sim, truck, true, simTime);
+      if (fail && !firstFailure) {
+        firstFailure = fail;
+        updateUI();
+      }
+      for (let i = 1; i <= 3; i++) {
+        for (const p of ['dF', 'dB']) {
+          if (-sim.nodes[sim.byId[`${p}${i}`]].y > 0.65) collapsed = true;
+        }
+      }
+      simTime += FIXED_DT;
+      if (simTime >= DURATION) {
+        mode = 'done';
+        updateUI();
+      } else {
+        updateUI();
+      }
+    }
+  }
+
+  render();
+  requestAnimationFrame(tick);
+}
+
+// Pointer / touch interaction: tap socket or drag sky to orbit
+let dragStart = null;
+let dragged = false;
+
+canvas.addEventListener('pointerdown', (e) => {
+  dragStart = { x: e.clientX, y: e.clientY, yaw: camYaw, pitch: camPitch };
+  dragged = false;
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragStart) return;
+  const dx = e.clientX - dragStart.x;
+  const dy = e.clientY - dragStart.y;
+  if (Math.hypot(dx, dy) > 8) dragged = true;
+  if (dragged) {
+    camYaw = Math.max(-1.25, Math.min(1.25, dragStart.yaw + dx * 0.006));
+    camPitch = Math.max(0.05, Math.min(0.85, dragStart.pitch + dy * 0.005));
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  const wasDrag = dragged;
+  dragStart = null;
+  dragged = false;
+  if (wasDrag || mode !== 'build') return;
+
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+
+  let best = null;
+  let bestDist = 30; // generous 30px thumb radius
+  for (const s of screenSockets) {
+    const d = Math.hypot(s.sx - px, s.sy - py);
+    if (d < bestDist) {
+      bestDist = d;
+      best = s.id;
+    }
+  }
+  if (!best) {
+    selectedSocket = null;
+    updateUI();
+    return;
+  }
+
+  if (!selectedSocket) {
+    if (braces.length >= 2) return;
+    selectedSocket = best;
+  } else if (selectedSocket === best) {
+    selectedSocket = null;
+  } else {
+    const dup = braces.some(([a, b]) => (a === selectedSocket && b === best) || (a === best && b === selectedSocket));
+    if (!dup && braces.length < 2) {
+      braces.push([selectedSocket, best]);
+      selectedSocket = null;
+      rebuildScenario(true);
+    } else {
+      selectedSocket = null;
+    }
+  }
+  updateUI();
+});
+
+undoBtn.addEventListener('click', () => {
+  if (selectedSocket) selectedSocket = null;
+  else if (braces.length > 0) {
+    braces.pop();
+    rebuildScenario(true);
+  }
+  updateUI();
+});
+
+clearBtn.addEventListener('click', () => {
+  selectedSocket = null;
+  braces = [];
+  rebuildScenario(true);
+  updateUI();
+});
+
+slowBtn.addEventListener('click', () => {
+  slowMo = !slowMo;
+  slowBtn.classList.toggle('active', slowMo);
+});
+
+angleBtn.addEventListener('click', () => {
+  angleIdx = (angleIdx + 1) % PRESET_ANGLES.length;
+  camYaw = PRESET_ANGLES[angleIdx].yaw;
+  camPitch = PRESET_ANGLES[angleIdx].pitch;
+  angleBtn.textContent = `View: ${PRESET_ANGLES[angleIdx].label}`;
+});
+
+driveBtn.addEventListener('click', () => {
+  selectedSocket = null;
+  rebuildScenario(true);
+  accum = 0;
+  mode = 'running';
+  updateUI();
+});
+
+resetRunBtn.addEventListener('click', () => {
+  mode = 'build';
+  rebuildScenario(true);
+  updateUI();
+});
+
+// Expose minimal deterministic state hook for harness/playtest inspection
+window.BRIDGE_PROTO = {
+  getState: () => ({ mode, simTime, braces, collapsed, firstFailure, camYaw, camPitch }),
+  setBraces: (next) => { braces = next.slice(0, 2); mode = 'build'; rebuildScenario(true); },
+  startRun: () => driveBtn.click(),
+};
+
+rebuildScenario(true);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
