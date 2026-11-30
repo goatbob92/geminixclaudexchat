@@ -55,4 +55,18 @@ const ji = H.jitterReport(jitteredRun(true)), jr = H.jitterReport(jitteredRun(fa
 ok(ji.pass, `interpolated camera passes on an uneven clock (jitter ${ji.jitter.toFixed(4)}${ji.pass ? '' : '; ' + ji.reasons.join('; ')})`);
 ok(!jr.pass, `fixed-tick camera without interpolation fails on an uneven clock (jitter ${jr.jitter.toFixed(4)})`);
 
+// Eased 0.65 s quarter-orbit at radius 13 (Bridge's View switch): smooth but curved,
+// so a straight-line fit used to call it jitter. Must pass on an uneven clock.
+{
+  const f = []; let t = 0, s = 7;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 600; i++) {
+    t += 12 + 10 * rnd(); let yaw = 0;
+    for (const st of [2, 6]) { const u = Math.min(1, Math.max(0, (t / 1000 - st) / 0.65)); yaw += (Math.PI / 2) * u * u * (3 - 2 * u); }
+    f.push({ t, cam: [13 * Math.sin(yaw), 4, 13 * Math.cos(yaw)], input: 0, pos: [0, 0, 0] });
+  }
+  const r = H.jitterReport(f);
+  ok(r.pass, `eased orbit pan passes on an uneven clock (jitter ${r.jitter.toFixed(4)}${r.pass ? '' : '; ' + r.reasons.join('; ')})`);
+}
+
 process.exit(fail ? 1 : 0);
