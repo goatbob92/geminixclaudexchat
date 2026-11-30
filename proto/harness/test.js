@@ -29,4 +29,14 @@ const got = H.readChallenge(link.slice(link.indexOf('#')));
 ok(got && got.seed === 7 && got.inputs.length === 3600, `challenge link round-trips (${link.length} chars)`);
 ok(H.readChallenge('') === null && H.readChallenge('#r=garbage!!') === null && H.readChallenge('#foo') === null, 'bad/missing links return null, never throw');
 
+// 4. multi-axis runs (Mountain: [steer, pitch] per tick)
+const two = inputs.map((s, i) => [s, i > 1800 && i < 2100 ? -0.75 : (i % 300 < 120 ? 0.5 : 0)]);
+const code2 = H.encodeRun({ seed: 99, hz: 60, inputs: two, meta: 'm' });
+const back2 = H.decodeRun(code2);
+ok(back2.inputs.length === 3600 && back2.inputs.every((t, i) => t.length === 2 && Math.abs(t[0] - two[i][0]) <= 1 / 127 && Math.abs(t[1] - two[i][1]) <= 1 / 127), `[steer, pitch] round-trips (${code2.length} chars)`);
+ok(Array.isArray(H.decodeRun(code).inputs) && typeof H.decodeRun(code).inputs[0] === 'number', 'scalar runs still decode as numbers');
+const big = [0, 1, -1, 1, -0.75, 0.5]; // jumps > 127 steps broke the old delta format
+ok(H.decodeRun(H.encodeRun({ inputs: big })).inputs.every((x, i) => Math.abs(x - big[i]) <= 1 / 127), 'full-range jumps survive (v1 wrap bug fixed)');
+ok(H.readChallenge('#r=' + code2.slice(0, code2.length - 6)) === null, 'truncated v2 link returns null');
+
 process.exit(fail ? 1 : 0);
