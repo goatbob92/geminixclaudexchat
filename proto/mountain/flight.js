@@ -13,6 +13,7 @@ const challenge = incoming?.hz === hz && Number.isInteger(incoming.seed) &&
     pair.every(value => Number.isFinite(value) && Math.abs(value) <= 1)) ? incoming : null;
 const seed = challenge?.seed ?? 42;
 const cruise = 23;
+const sinkRate = 0.22;
 const ridgeEnd = 107;
 const cutFloor = 0.72;
 const cutCeiling = 2.65;
@@ -36,7 +37,7 @@ let accumulator = 0;
 const keys = new Set();
 
 function freshFlight() {
-  return { x: -4.3, velocity: 0, distance: 0, pitch: 0, altitude: 3.5, speed: cruise };
+  return { x: -4.3, velocity: 0, distance: 0, pitch: 0, altitude: 3.55, speed: cruise };
 }
 
 function flightPose() {
@@ -94,7 +95,7 @@ function advance(flight, input, pitchInput) {
   flight.x = clamp(flight.x + flight.velocity / hz, -8.5, 6.8);
   flight.pitch += (pitchInput - flight.pitch) * 0.055;
   flight.speed += (cruise + flight.pitch * 12 - flight.speed) * 0.035;
-  flight.altitude += (-flight.pitch * 2.8 + (3.5 - flight.altitude) * 0.24) / hz;
+  flight.altitude += (-flight.pitch * 2.8 - sinkRate) / hz;
   flight.distance += flight.speed / hz;
 }
 
