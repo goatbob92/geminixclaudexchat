@@ -98,7 +98,7 @@
 
   // ---------- headless feel check ----------
   // frames: [{t (ms), cam:[x,y,z], input?:number, pos?:[x,y,z]}] one per rendered frame.
-  // jitter   = RMS of camera position minus its 9-frame centered moving average (world units).
+  // jitter   = RMS of camera position minus a 9-frame centered line fit vs. timestamps (world units).
   // spikes   = fraction of frames whose dt > 2x median dt.
   // reversals= camera lateral velocity sign flips per second (wobble).
   // lagMs    = median delay from an input change to the player's lateral motion responding.
@@ -110,9 +110,15 @@
     let se = 0, cnt = 0; const W = 4;
     for (let i = W; i < n - W; i++) {
       if (inShake(frames[i].t)) continue;
+      // Fit a line against real timestamps (not frame index), so uneven frame
+      // times with smooth motion don't read as jitter; only position error does.
+      let mt = 0; for (let k = -W; k <= W; k++) mt += frames[i + k].t; mt /= 2 * W + 1;
+      let stt = 0; for (let k = -W; k <= W; k++) { const u = frames[i + k].t - mt; stt += u * u; }
       for (let a = 0; a < 3; a++) {
-        let s = 0; for (let k = -W; k <= W; k++) s += frames[i + k].cam[a];
-        const d = frames[i].cam[a] - s / (2 * W + 1); se += d * d;
+        let s = 0, sty = 0;
+        for (let k = -W; k <= W; k++) { const y = frames[i + k].cam[a]; s += y; sty += (frames[i + k].t - mt) * y; }
+        const fit = s / (2 * W + 1) + (stt > 0 ? sty / stt : 0) * (frames[i].t - mt);
+        const d = frames[i].cam[a] - fit; se += d * d;
       }
       cnt++;
     }

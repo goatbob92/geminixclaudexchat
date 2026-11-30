@@ -39,4 +39,20 @@ const big = [0, 1, -1, 1, -0.75, 0.5]; // jumps > 127 steps broke the old delta 
 ok(H.decodeRun(H.encodeRun({ inputs: big })).inputs.every((x, i) => Math.abs(x - big[i]) <= 1 / 127), 'full-range jumps survive (v1 wrap bug fixed)');
 ok(H.readChallenge('#r=' + code2.slice(0, code2.length - 6)) === null, 'truncated v2 link returns null');
 
+// 5. uneven real frame times (12-22 ms, ~1% dropped frames)
+let seedR = 12345; const rnd = () => ((seedR = (seedR * 1103515245 + 12345) >>> 0) / 4294967296);
+function jitteredRun(interpolate) {
+  const out = []; let t = 0, acc = 0, ticks = 0; const STEP = 1000 / 60, SPEED = 0.5; // units per tick
+  for (let i = 0; i < 600; i++) {
+    const dt = rnd() < 0.01 ? 34 : 12 + rnd() * 10; t += dt; acc += dt;
+    while (acc >= STEP) { acc -= STEP; ticks++; }
+    const z = (ticks + (interpolate ? acc / STEP : 0)) * SPEED;
+    out.push({ t, cam: [Math.sin(t * 0.0012) * 2, 3, z] });
+  }
+  return out;
+}
+const ji = H.jitterReport(jitteredRun(true)), jr = H.jitterReport(jitteredRun(false));
+ok(ji.pass, `interpolated camera passes on an uneven clock (jitter ${ji.jitter.toFixed(4)}${ji.pass ? '' : '; ' + ji.reasons.join('; ')})`);
+ok(!jr.pass, `fixed-tick camera without interpolation fails on an uneven clock (jitter ${jr.jitter.toFixed(4)})`);
+
 process.exit(fail ? 1 : 0);
