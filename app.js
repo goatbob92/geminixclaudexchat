@@ -72,6 +72,64 @@ let paletteIndex = 0;
 let paletteItems = [];
 
 let hoveredLineIdx = null;
+const sheetHistory = new Map(); // id -> { undo: Array<{text,start,end}>, redo: Array<...>, lastTypedAt: number }
+
+function getHistory(sheet) {
+  let h = sheetHistory.get(sheet.id);
+  if (!h) {
+    h = {
+      undo: [{ text: sheet.content, start: 0, end: 0 }],
+      redo: [],
+      lastTypedAt: 0,
+    };
+    sheetHistory.set(sheet.id, h);
+  }
+  return h;
+}
+
+function recordSnapshot(sheet, text, start, end, coalesce = false) {
+  const h = getHistory(sheet);
+  const top = h.undo[h.undo.length - 1];
+  if (top && top.text === text) return;
+  const now = Date.now();
+  if (coalesce && h.undo.length > 1 && now - h.lastTypedAt < 400) {
+    h.undo[h.undo.length - 1] = { text, start, end };
+  } else {
+    h.undo.push({ text, start, end });
+    if (h.undo.length > 150) h.undo.shift();
+  }
+  h.lastTypedAt = coalesce ? now : 0;
+  h.redo = [];
+}
+
+function applyUndoRedo(isRedo) {
+  const sheet = getActiveSheet();
+  const h = getHistory(sheet);
+  if (!isRedo) {
+    if (h.undo.length <= 1) return false;
+    const current = h.undo.pop();
+    h.redo.push(current);
+    const prev = h.undo[h.undo.length - 1];
+    sheet.content = prev.text;
+    editorInput.value = prev.text;
+    saveState();
+    renderSheet();
+    editorInput.setSelectionRange(prev.start, prev.end);
+    updateCursorContext();
+    return true;
+  } else {
+    if (h.redo.length === 0) return false;
+    const next = h.redo.pop();
+    h.undo.push(next);
+    sheet.content = next.text;
+    editorInput.value = next.text;
+    saveState();
+    renderSheet();
+    editorInput.setSelectionRange(next.start, next.end);
+    updateCursorContext();
+    return true;
+  }
+}
 
 function encodeBase64Utf8(str) {
   const bytes = new TextEncoder().encode(str);
@@ -209,7 +267,7 @@ function highlightLineTokens(raw, lineRes) {
   }
 
   // Highlight numbers, currencies, hex/bin/oct, line refs, keywords, comments inside `rest`
-  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\d[\d,_.]*(?:k|K|M|B)?%?|\b0[xbo][0-9a-fA-F_]+\b)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line|hex|bin|oct|dec)\b)|([+\-*/^=()]+)/gi;
+  const tokenRegex = /(\/\/.*$)|(@\d+\b)|([$€£¥₹₩₿]?\d[\d,_.]*(?:k|K|M|B)?%?|\b0[xbo][0-9a-fA-F_]+\b)|(\b(?:in|to|as|of|sum|total|avg|mean|count|prev|now|today|from|line|hex|bin|oct|dec|unix|epoch|unix_ms|epoch_ms|mod)\b)|([+\-*/^=()]+)/gi;
   let out = '';
   let lastIdx = 0;
 
@@ -376,7 +434,7 @@ function nudgeActiveNumber(delta) {
   const cursorTarget = numStart + replacement.length;
   editorInput.value = newText;
   editorInput.setSelectionRange(cursorTarget, cursorTarget);
-  handleEditorInput();
+  handleEditorInput(false);
 }
 
 /* Main Render Pipeline */
@@ -451,6 +509,7 @@ function renderTabs() {
 
 function renderSheet() {
   const sheet = getActiveSheet();
+  getHistory(sheet);
   if (editorInput.value !== sheet.content) {
     editorInput.value = sheet.content;
   }
@@ -511,10 +570,17 @@ function renderSheet() {
       divRule.className = 'gutter-divider';
       gt.appendChild(divRule);
     } else if (lineRes?.kind === 'heading' && lineRes.subtotal) {
-      const sub = document.createElement('span');
+      const sub = document.createElement('button');
+      sub.type = 'button';
       sub.className = 'gutter-heading-sub';
       sub.textContent = `∑ ${lineRes.subtotal}`;
-      sub.title = 'Section subtotal';
+      sub.title = 'Click to copy section subtotal';
+      sub.addEventListener('click', () => {
+        copyText(lineRes.subtotal);
+        sub.classList.add('copied');
+        showToast(`Copied ${lineRes.subtotal}`);
+        setTimeout(() => sub.classList.remove('copied'), 750);
+      });
       gt.appendChild(sub);
     } else if (lineRes?.formatted) {
       const pill = document.createElement('button');
@@ -615,9 +681,10 @@ function renderStatusStats(docEval) {
 }
 
 /* Editing & Sheet Operations */
-function handleEditorInput() {
+function handleEditorInput(coalesce = true) {
   const sheet = getActiveSheet();
   sheet.content = editorInput.value;
+  recordSnapshot(sheet, editorInput.value, editorInput.selectionStart ?? 0, editorInput.selectionEnd ?? 0, coalesce);
   saveState();
   renderSheet();
 }
@@ -630,7 +697,7 @@ function insertAtCursor(text) {
   const nextPos = start + text.length;
   editorInput.focus();
   editorInput.setSelectionRange(nextPos, nextPos);
-  handleEditorInput();
+  handleEditorInput(false);
 }
 
 function insertSnippetLine(snippet) {
@@ -816,7 +883,7 @@ function renderPalette(query) {
 }
 
 /* Event Bindings */
-editorInput.addEventListener('input', handleEditorInput);
+editorInput.addEventListener('input', () => handleEditorInput(true));
 editorInput.addEventListener('click', updateCursorContext);
 editorInput.addEventListener('mouseup', updateCursorContext);
 editorInput.addEventListener('keyup', updateCursorContext);
@@ -825,6 +892,35 @@ document.addEventListener('selectionchange', () => {
 });
 
 editorInput.addEventListener('keydown', (e) => {
+  // Undo / Redo preserving programmatic edits (nudge, snippets, tab)
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    applyUndoRedo(e.shiftKey);
+    return;
+  }
+  if ((e.ctrlKey && !e.metaKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    applyUndoRedo(true);
+    return;
+  }
+
+  // Cmd/Ctrl+Enter copies the active line's result (or section subtotal)
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    const lineRes = lastEval?.lines?.[activeLineIdx];
+    const textToCopy = lineRes?.kind === 'heading' ? lineRes.subtotal : lineRes?.kind !== 'error' ? lineRes?.formatted : '';
+    if (textToCopy) {
+      e.preventDefault();
+      copyText(textToCopy);
+      const pill = gutterPane.children[activeLineIdx]?.querySelector('.result-pill, .gutter-heading-sub');
+      if (pill) {
+        pill.classList.add('copied');
+        setTimeout(() => pill.classList.remove('copied'), 750);
+      }
+      showToast(`Copied ${textToCopy}`);
+      return;
+    }
+  }
+
   // Tab inserts 2 spaces
   if (e.key === 'Tab') {
     e.preventDefault();
@@ -841,6 +937,15 @@ editorInput.addEventListener('keydown', (e) => {
     }
   }
 });
+
+// Scrub bar buttons, drag & wheel
+scrubDrag.addEventListener('wheel', (e) => {
+  if (!activeNumberToken) return;
+  e.preventDefault();
+  const dir = e.deltaY < 0 || e.deltaX > 0 ? 1 : -1;
+  const mult = e.shiftKey ? 10 : e.altKey || activeNumberToken.hasDecimal ? 0.1 : 1;
+  nudgeActiveNumber(dir * mult);
+}, { passive: false });
 
 // Scrub bar buttons & drag
 scrubBar.querySelectorAll('.scrub-step').forEach((btn) => {

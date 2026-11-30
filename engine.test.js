@@ -124,12 +124,22 @@ test('error handling for division by zero and unit mismatches', () => {
   assert.equal(labeledProse.formatted, '');
 });
 
-test('programmer radix conversions (hex, bin, oct) and dependency tracking', () => {
+test('programmer radix, unix epoch, mod, and throughput formatting', () => {
   assert.equal(evalLine('255 in hex').formatted, '0xff');
   assert.equal(evalLine('42 in bin').formatted, '0b101010');
   assert.equal(evalLine('493 in oct').formatted, '0o755');
   assert.equal(evalLine('0o755 + 1').formatted, '494');
   assert.equal(evalLine('0xff in dec').formatted, '255');
+  assert.equal(evalLine('100 mod 7').formatted, '2');
+  assert.equal(evalLine('10 GB / 5s').formatted, '2 GB/s');
+  assert.equal(evalLine('10 GB / 5s in Mbps').formatted, '16,000 Mbps');
+
+  // Unix epoch & timestamp conversions (FIXED_NOW = 2026-11-30T18:20:00.000Z -> 1796062800)
+  const expectedEpoch = String(Math.floor(FIXED_NOW.getTime() / 1000));
+  assert.equal(evalLine('now in unix').formatted, expectedEpoch);
+  assert.equal(evalLine('now in unix_ms').formatted, String(FIXED_NOW.getTime()));
+  assert.equal(evalLine(`${expectedEpoch} in UTC`).formatted, 'Nov 30, 2026, 6:20 PM UTC (18:20)');
+  assert.equal(evalLine(`${FIXED_NOW.getTime()} in PT`).formatted, 'Nov 30, 2026, 10:20 AM PT (10:20)');
 
   const doc = evaluateDocument('a = $10\nb = $20\nc = a + @2', { now: FIXED_NOW, localTz: 'America/Los_Angeles' });
   assert.deepEqual(doc.lines[2].deps, ['a']);

@@ -68,8 +68,11 @@ const UNIT_DEFS = {
   kbps: { dims: { data: 1, time: -1 }, factor: 125, label: 'kbps' },
   mbps: { dims: { data: 1, time: -1 }, factor: 125e3, label: 'Mbps' },
   gbps: { dims: { data: 1, time: -1 }, factor: 125e6, label: 'Gbps' },
+  'b/s': { dims: { data: 1, time: -1 }, factor: 1, label: 'B/s' },
+  'kb/s': { dims: { data: 1, time: -1 }, factor: 1e3, label: 'KB/s' },
   'mb/s': { dims: { data: 1, time: -1 }, factor: 1e6, label: 'MB/s' },
   'gb/s': { dims: { data: 1, time: -1 }, factor: 1e9, label: 'GB/s' },
+  'tb/s': { dims: { data: 1, time: -1 }, factor: 1e12, label: 'TB/s' },
 
   // Time / Duration
   ms: { dims: { time: 1 }, factor: 0.001, label: 'ms' },
@@ -301,7 +304,7 @@ function getWallDateParts(nowDate, timeZone) {
   return parts;
 }
 
-export function formatTimeInZone(epochMs, timeZone) {
+export function formatTimeInZone(epochMs, timeZone, includeDate = false) {
   const d = new Date(epochMs);
   const str12 = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -316,6 +319,15 @@ export function formatTimeInZone(epochMs, timeZone) {
     hourCycle: 'h23',
   }).format(d);
   const label = TZ_LABELS[timeZone] || timeZone.split('/').pop().replace(/_/g, ' ');
+  if (includeDate) {
+    const dateStr = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(d);
+    return `${dateStr}, ${str12} ${label} (${str24})`;
+  }
   return `${str12} ${label} (${str24})`;
 }
 
@@ -350,9 +362,9 @@ export function formatNumber(n, decimals = null) {
 export function formatValue(val) {
   if (!val) return '';
   if (val.kind === 'error') return val.message;
-  if (val.kind === 'radix') return val.formatted;
+  if (val.kind === 'radix' || val.kind === 'epoch') return val.formatted;
   if (val.kind === 'time') {
-    return formatTimeInZone(val.epochMs, val.timeZone);
+    return formatTimeInZone(val.epochMs, val.timeZone, Boolean(val.includeDate));
   }
   if (val.kind === 'date') {
     return new Intl.DateTimeFormat('en-US', {
@@ -459,7 +471,15 @@ export function formatValue(val) {
       return formatNumber(val.value);
     }
 
-    // Generic compound fallback (e.g. $ / 1M or unitless ratio)
+    // Generic compound fallback (e.g. data/time or money/time)
+    if (dimsEqual(val.dims, { data: 1, time: -1 })) {
+      const bps = Math.abs(val.value);
+      if (bps >= 1e12) return `${formatNumber(val.value / 1e12)} TB/s`;
+      if (bps >= 1e9) return `${formatNumber(val.value / 1e9)} GB/s`;
+      if (bps >= 1e6) return `${formatNumber(val.value / 1e6)} MB/s`;
+      if (bps >= 1e3) return `${formatNumber(val.value / 1e3)} KB/s`;
+      return `${formatNumber(val.value)} B/s`;
+    }
     if (val.dims.money === 1 && val.dims.time === -1) {
       return `$${formatNumber(val.value * 3600)}/hr`;
     }
@@ -497,13 +517,20 @@ function convertValue(val, targetRaw) {
   const target = targetRaw.trim();
   const lower = target.toLowerCase();
 
+  // Unix epoch conversion from time/date
+  if ((val.kind === 'time' || val.kind === 'date') && (lower === 'unix' || lower === 'epoch' || lower === 'unix_ms' || lower === 'epoch_ms')) {
+    const isMs = lower.endsWith('_ms');
+    const stamp = isMs ? Math.trunc(val.epochMs) : Math.floor(val.epochMs / 1000);
+    return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+  }
+
   // Timezone conversion
-  if (val.kind === 'time') {
+  if (val.kind === 'time' || val.kind === 'date') {
     const tz = TIMEZONE_ALIASES[lower];
     if (!tz) {
       return { kind: 'error', message: `Unknown timezone "${target}"` };
     }
-    return { kind: 'time', epochMs: val.epochMs, timeZone: tz };
+    return { kind: 'time', epochMs: val.epochMs, timeZone: tz, includeDate: Boolean(val.includeDate) };
   }
 
   // Radix conversion (hex / bin / oct / dec)
@@ -575,6 +602,17 @@ function convertValue(val, targetRaw) {
 function tryParseTimeExpression(expr, nowDate, localTz) {
   const s = expr.trim();
 
+  // Unix epoch timestamp conversion: `1732990000 in UTC` or `1732990000000 in PT`
+  const epochConv = s.match(/^(\d{10}|\d{13})\s+(?:in|to|as)\s+([A-Za-z_\/]+)$/i);
+  if (epochConv) {
+    const tz = TIMEZONE_ALIASES[epochConv[2].toLowerCase()];
+    if (tz) {
+      const rawNum = Number(epochConv[1]);
+      const epochMs = epochConv[1].length === 13 ? rawNum : rawNum * 1000;
+      return { kind: 'time', epochMs, timeZone: tz, includeDate: true };
+    }
+  }
+
   // "10:50am - 10:20am" or "10:50am PT - 10:20am PT"
   const timeRange = s.match(
     /^(\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s+[A-Za-z_]+)?)\s*-\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s+[A-Za-z_]+)?)$/i
@@ -592,11 +630,16 @@ function tryParseTimeExpression(expr, nowDate, localTz) {
   const convSplit = s.match(/^(.+?)\s+(?:in|to|as)\s+([A-Za-z_\/]+)$/i);
   let core = s;
   let targetTz = null;
+  let targetEpoch = null;
   if (convSplit) {
-    const maybeTz = TIMEZONE_ALIASES[convSplit[2].toLowerCase()];
+    const convLower = convSplit[2].toLowerCase();
+    const maybeTz = TIMEZONE_ALIASES[convLower];
     if (maybeTz) {
       core = convSplit[1].trim();
       targetTz = maybeTz;
+    } else if (convLower === 'unix' || convLower === 'epoch' || convLower === 'unix_ms' || convLower === 'epoch_ms') {
+      core = convSplit[1].trim();
+      targetEpoch = convLower;
     }
   }
 
@@ -611,9 +654,15 @@ function tryParseTimeExpression(expr, nowDate, localTz) {
       const def = UNIT_DEFS[unitKey];
       if (def && dimsEqual(def.dims, { time: 1 })) {
         const deltaMs = (timeArith[2] === '+' ? 1 : -1) * num * def.factor * 1000;
+        const nextEpoch = base.epochMs + deltaMs;
+        if (targetEpoch) {
+          const isMs = targetEpoch.endsWith('_ms');
+          const stamp = isMs ? Math.trunc(nextEpoch) : Math.floor(nextEpoch / 1000);
+          return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+        }
         return {
           kind: 'time',
-          epochMs: base.epochMs + deltaMs,
+          epochMs: nextEpoch,
           timeZone: targetTz || base.timeZone,
         };
       }
@@ -622,6 +671,11 @@ function tryParseTimeExpression(expr, nowDate, localTz) {
 
   const single = parseSingleTimePoint(core, nowDate, localTz);
   if (single) {
+    if (targetEpoch) {
+      const isMs = targetEpoch.endsWith('_ms');
+      const stamp = isMs ? Math.trunc(single.epochMs) : Math.floor(single.epochMs / 1000);
+      return { kind: 'epoch', value: stamp, formatted: String(stamp) };
+    }
     if (targetTz) {
       return { kind: 'time', epochMs: single.epochMs, timeZone: targetTz };
     }
@@ -846,15 +900,21 @@ function tokenize(input) {
       while (j < input.length && /[a-zA-Z0-9_]/.test(input[j])) j++;
       const word = input.slice(i, j);
 
-      // Check compound bandwidth unit like MB/s or GB/s
+      // Check compound bandwidth unit like B/s, KB/s, MB/s, GB/s, TB/s
       if (
-        (word.toLowerCase() === 'mb' || word.toLowerCase() === 'gb') &&
+        /^(b|kb|mb|gb|tb)$/i.test(word) &&
         input[j] === '/' &&
         input[j + 1]?.toLowerCase() === 's' &&
         !/[a-zA-Z]/.test(input[j + 2] || '')
       ) {
         tokens.push({ type: 'IDENT', value: `${word}/s` });
         i = j + 2;
+        continue;
+      }
+
+      if (word.toLowerCase() === 'mod') {
+        tokens.push({ type: 'OP', value: 'mod' });
+        i = j;
         continue;
       }
 
@@ -912,7 +972,7 @@ function parseAndEvalTokens(tokens, ctx) {
     let left = parsePower();
     while (true) {
       const t = peek();
-      if (t?.type === 'OP' && (t.value === '*' || t.value === '/')) {
+      if (t?.type === 'OP' && (t.value === '*' || t.value === '/' || t.value === 'mod')) {
         const op = consume().value;
         const right = parsePower();
         left = applyMulDiv(left, right, op);
@@ -1229,8 +1289,15 @@ function applyMulDiv(left, right, op) {
     throw new Error('Invalid operand');
   }
 
-  if (op === '/' && rv === 0) {
+  if ((op === '/' || op === 'mod') && rv === 0) {
     throw new Error('Division by zero');
+  }
+
+  if (op === 'mod') {
+    if (!dimsEqual(lDims, rDims) && !isDimensionless(rDims)) {
+      throw new Error('Incompatible units for mod');
+    }
+    return makeQuantity(lv % rv, lDims, left.displayUnit);
   }
 
   const newDims = { ...lDims };
@@ -1337,6 +1404,7 @@ export function evaluateExpression(rawExpr, ctx) {
     const lower = candidate.toLowerCase();
     const isRate = /^(\$|[A-Za-z]{3})\/[A-Za-z]+$/.test(candidate);
     const isRadix = lower === 'hex' || lower === 'bin' || lower === 'binary' || lower === 'oct' || lower === 'octal' || lower === 'dec' || lower === 'decimal';
+    const isEpoch = lower === 'unix' || lower === 'epoch' || lower === 'unix_ms' || lower === 'epoch_ms';
     if (
       UNIT_DEFS[lower] ||
       TEMP_UNITS.has(lower) ||
@@ -1346,6 +1414,7 @@ export function evaluateExpression(rawExpr, ctx) {
       lower === '%' ||
       lower === 'percent' ||
       isRadix ||
+      isEpoch ||
       isRate
     ) {
       coreExpr = convMatch[1].trim();
