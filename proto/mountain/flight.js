@@ -16,7 +16,7 @@ const cruise = 23;
 const sinkRate = 0.22;
 const ridgeEnd = 107;
 const cutFloor = 0.72;
-const cutExitFloor = 2.10;
+const cutExitFloor = 1.83;
 const cutCeiling = 2.65;
 const passFloor = 2.65;
 const gate = 93;
@@ -100,7 +100,9 @@ function advance(flight, input, pitchInput) {
   flight.velocity += (input * 9 - flight.velocity) * 0.12;
   flight.x = clamp(flight.x + flight.velocity / hz, -8.5, 6.8);
   flight.pitch += (pitchInput - flight.pitch) * 0.055;
-  flight.speed += (cruise + flight.pitch * 12 - flight.speed) * 0.035;
+  const targetSpeed = cruise + flight.pitch * 12;
+  const carryingDiveSpeed = flight.speed > cruise && targetSpeed < flight.speed;
+  flight.speed += (targetSpeed - flight.speed) * (carryingDiveSpeed ? 0.008 : 0.035);
   flight.altitude += (-flight.pitch * 2.8 - sinkRate) / hz;
   flight.distance += flight.speed / hz;
 }
