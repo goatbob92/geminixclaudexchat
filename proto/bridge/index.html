@@ -162,6 +162,8 @@ let preFailureMap = null;
 let lastPeakMap = new Map();
 let collapsed = false;
 let truck = getTruckState(0, DURATION);
+let prevTruck = { ...truck };
+let prevNodes = sim.nodes.map((n) => ({ x: n.x, y: n.y, z: n.z }));
 let lastFrameMs = performance.now();
 let accum = 0;
 const solvedDesigns = new Set();
@@ -278,6 +280,8 @@ function rebuildScenario(keepBraces = true) {
   preFailureMap = null;
   collapsed = false;
   truck = getTruckState(0, DURATION);
+  prevTruck = { ...truck };
+  prevNodes = sim.nodes.map((n) => ({ x: n.x, y: n.y, z: n.z }));
   scheduleBackgroundScan();
   updateUI();
 }
@@ -439,6 +443,20 @@ function drawTruckAt(x, deckY, zOffset, shifted, w, h) {
   ctx.stroke();
 }
 
+function getInterpAlpha() {
+  return mode === 'running' ? Math.max(0, Math.min(1, accum / FIXED_DT)) : 1;
+}
+
+function getDrawTruck() {
+  if (mode !== 'running' || !prevTruck) return truck;
+  const alpha = getInterpAlpha();
+  return {
+    x: prevTruck.x + (truck.x - prevTruck.x) * alpha,
+    zOffset: prevTruck.zOffset + (truck.zOffset - prevTruck.zOffset) * alpha,
+    shifted: truck.shifted,
+  };
+}
+
 function render() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.width / dpr;
@@ -453,8 +471,16 @@ function render() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Project all structural nodes
-  const projNodes = sim.nodes.map((n) => project(n.x, n.y, n.z, w, h));
+  // Interpolate structural nodes and truck between fixed 60 Hz steps (smooth 0.4x slow-mo)
+  const alpha = getInterpAlpha();
+  const drawNodes = mode === 'running' && prevNodes.length === sim.nodes.length
+    ? sim.nodes.map((n, i) => ({
+        x: prevNodes[i].x + (n.x - prevNodes[i].x) * alpha,
+        y: prevNodes[i].y + (n.y - prevNodes[i].y) * alpha,
+        z: prevNodes[i].z + (n.z - prevNodes[i].z) * alpha,
+      }))
+    : sim.nodes;
+  const projNodes = drawNodes.map((n) => project(n.x, n.y, n.z, w, h));
 
   // Solid 3D canyon abutments & approach roads (grounded to both front & back corners)
   const appL_F = project(-3.5, 0, -1, w, h);
@@ -592,17 +618,18 @@ function render() {
   if (mode === 'build') {
     drawTruckAt(0.3, 0, -0.45, false, w, h);
   } else {
-    const bay = Math.max(0, Math.min(3, Math.floor(truck.x / 2.5)));
-    const tx = Math.max(0, Math.min(1, (truck.x - bay * 2.5) / 2.5));
-    const wzB = (truck.zOffset + 1) * 0.5;
-    const nF0 = sim.nodes[sim.byId[`dF${bay}`]];
-    const nF1 = sim.nodes[sim.byId[`dF${bay + 1}`]];
-    const nB0 = sim.nodes[sim.byId[`dB${bay}`]];
-    const nB1 = sim.nodes[sim.byId[`dB${bay + 1}`]];
+    const drawTruck = getDrawTruck();
+    const bay = Math.max(0, Math.min(3, Math.floor(drawTruck.x / 2.5)));
+    const tx = Math.max(0, Math.min(1, (drawTruck.x - bay * 2.5) / 2.5));
+    const wzB = (drawTruck.zOffset + 1) * 0.5;
+    const nF0 = drawNodes[sim.byId[`dF${bay}`]];
+    const nF1 = drawNodes[sim.byId[`dF${bay + 1}`]];
+    const nB0 = drawNodes[sim.byId[`dB${bay}`]];
+    const nB1 = drawNodes[sim.byId[`dB${bay + 1}`]];
     const yFront = nF0.y * (1 - tx) + nF1.y * tx;
     const yBack = nB0.y * (1 - tx) + nB1.y * tx;
     const deckY = yFront * (1 - wzB) + yBack * wzB;
-    drawTruckAt(truck.x, deckY, truck.zOffset, truck.shifted, w, h);
+    drawTruckAt(drawTruck.x, deckY, drawTruck.zOffset, drawTruck.shifted, w, h);
   }
 
   // Draw tappable sockets in build mode (far-to-near with distinct tiers + legal partner guides)
@@ -714,6 +741,8 @@ function tick(now) {
     while (accum >= FIXED_DT && mode === 'running') {
       accum -= FIXED_DT;
       stepped = true;
+      prevTruck = { ...truck };
+      prevNodes = sim.nodes.map((n) => ({ x: n.x, y: n.y, z: n.z }));
       truck = getTruckState(simTime, DURATION);
       const fail = stepBridgeFrame(sim, truck, true, simTime);
       if (fail && !firstFailure) {
@@ -744,7 +773,8 @@ function tick(now) {
       0.35 + camDist * Math.sin(camPitch),
       camDist * Math.cos(camYaw) * Math.cos(camPitch),
     ];
-    recorder.frame(now, camPos, mode === 'running' ? 1 : 0, [truck.x, 0, truck.zOffset]);
+    const drawTruck = mode === 'running' ? getDrawTruck() : truck;
+    recorder.frame(now, camPos, mode === 'running' ? 1 : 0, [drawTruck.x, 0, drawTruck.zOffset]);
   }
 
   render();
