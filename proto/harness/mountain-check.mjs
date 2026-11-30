@@ -53,10 +53,10 @@ const holds = [];
 for (let p = -1; p <= 1.0001; p += 0.05) {
   for (const [lane, name] of [[PASS, 'pass'], [CUT, 'cut']]) {
     const r = fly(() => p, lane);
-    if (r.ok && r.route === name) holds.push(`${name}@${p.toFixed(2)} ${r.time.toFixed(2)}s`);
+    if (r.ok && r.route === name) holds.push({ name, p, time: r.time, label: `${name}@${p.toFixed(2)} ${r.time.toFixed(2)}s` });
   }
 }
-console.log(`\nSteady holds that win (loopholes): ${holds.length}`, holds.length ? '\n  ' + holds.join(', ') : '');
+console.log(`\nSteady holds that win: ${holds.length}`, holds.length ? '\n  ' + holds.map(h => h.label).join(', ') : '');
 
 // Timed full-stick pulses: start t0, duration d, magnitude m (+dive / -flare).
 function sweep(sign, lane, name) {
@@ -75,23 +75,26 @@ console.log('');
 const cut = sweep(+1, CUT, 'cut');
 const pass = sweep(-1, PASS, 'pass');
 
-// A steady hold that wins *slowly* is fine (the safe, boring line). It's a loophole
-// only if it lands within 5% of the best timed pulse on the same route.
-const TOL = 1.05;
-const cheap = holds.filter(h => {
-  const [, name, , t] = h.match(/^(\w+)@(-?[\d.]+) ([\d.]+)s$/);
-  return +t <= (name === 'cut' ? cut.best : pass.best) * TOL;
-});
-console.log(`\nNear-optimal steady holds (within 5% of best timed run): ${cheap.length}`, cheap.length ? '\n  ' + cheap.join(', ') : '');
+// The high pass is the forgiving route, so a steady hold winning it is fine.
+// What matters: (1) no steady hold gets through the cut at all, and (2) the
+// timed cut is worth the risk: it beats the fastest steady hold on EITHER
+// route by at least 5%.
+const MARGIN = 0.95;
+const cutHolds = holds.filter(h => h.name === 'cut');
+const fastestHold = holds.reduce((a, h) => (h.time < a.time ? h : a), { time: Infinity, label: 'none' });
+const gain = isFinite(fastestHold.time) && isFinite(cut.best) ? 1 - cut.best / fastestHold.time : NaN;
+console.log(`\nSteady holds through the cut: ${cutHolds.length}`, cutHolds.length ? '\n  ' + cutHolds.map(h => h.label).join(', ') : '');
+console.log(`Fastest steady hold: ${fastestHold.label}; best timed cut ${isFinite(cut.best) ? cut.best.toFixed(2) + ' s' : 'none'}` +
+  (isFinite(gain) ? ` (${(100 * gain).toFixed(1)}% faster, need >= 5%)` : ''));
 
 const neutralPass = fly(() => 0, PASS);
 console.log('\nChecks:');
 const checks = [
   ['neutral input does not finish', !neutralPass.ok],
-  ['no near-optimal steady hold', cheap.length === 0],
+  ['no steady hold clears the cut', cutHolds.length === 0],
   ['flare opens the high pass', pass.wins > 0],
   ['dive opens the low cut', cut.wins > 0],
-  ['best cut beats best pass', cut.best < pass.best],
+  ['timed cut beats fastest steady hold by 5%', cut.best <= fastestHold.time * MARGIN],
 ];
 for (const [name, ok] of checks) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}`);
 process.exitCode = checks.every(c => c[1]) ? 0 : 1;
