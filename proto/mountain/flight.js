@@ -16,6 +16,7 @@ const cruise = 23;
 const sinkRate = 0.22;
 const ridgeEnd = 107;
 const cutFloor = 0.72;
+const cutExitFloor = 2.10;
 const cutCeiling = 2.65;
 const passFloor = 2.65;
 const gate = 93;
@@ -26,6 +27,11 @@ const noise = (x, z) => {
   const n = Math.sin(x * 115.17 + z * 71.7 + seed) * 43758.5453;
   return n - Math.floor(n);
 };
+
+function cutFloorAt(distance) {
+  const rise = clamp((distance - gate) / (ridgeEnd - gate), 0, 1);
+  return cutFloor + (cutExitFloor - cutFloor) * rise;
+}
 
 let width, height, focal, camera, tick, active, shortcut, recorder, inputs;
 let pilot, ghost, cameraAltitude, previousPose;
@@ -115,10 +121,10 @@ function step(input, pitchInput) {
   if (distance >= gate && distance < ridgeEnd) {
     const inCut = x > 1.05 && x < 2.9;
     if (inCut) {
-      if (altitude < cutFloor + 0.18 || altitude > cutCeiling - 0.18) {
+      if (altitude < cutFloorAt(distance) + 0.18 || altitude > cutCeiling - 0.18) {
         stop(altitude > cutCeiling - 0.18
           ? 'Clipped the arch. Dive earlier to get under it.'
-          : 'Hit the lip. Ease out of the dive sooner.');
+          : 'Hit the lip. Flare before the exit.');
         return;
       }
       shortcut = true;
@@ -200,9 +206,31 @@ function render(view, camera, cameraAltitude, ghost) {
     }
     face(-10, 0, -2.45, passFloor, '#437385');
     face(-10, passFloor - 0.3, -2.45, passFloor, '#81dcff');
-    face(0.85, 0, 3.1, cutFloor, '#976436');
+    face(0.85, 0, 3.1, cutFloorAt(near), '#976436');
+    const exitBase = terrainY(0, ridgeEnd);
+    polygon([
+      project(0.85, base + cutFloorAt(near), near),
+      project(3.1, base + cutFloorAt(near), near),
+      project(3.1, exitBase + cutExitFloor, ridgeEnd),
+      project(0.85, exitBase + cutExitFloor, ridgeEnd),
+    ], '#c38b4e');
     face(0.85, cutCeiling, 3.1, 5.7, '#986b3f');
     face(0.85, cutCeiling, 3.1, cutCeiling + 0.32, '#ffd46f');
+
+    if (distance > gate - 40 && view.x > 1.05 && view.x < 2.9) {
+      const [markerX, markerY] = project(view.x, exitBase + view.altitude, ridgeEnd);
+      const [, lipY] = project(view.x, exitBase + cutExitFloor, ridgeEnd);
+      const clearsLip = view.altitude >= cutExitFloor + 0.18;
+      ctx.strokeStyle = ctx.fillStyle = clearsLip ? '#c6ffeb' : '#ffd46f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(markerX, lipY);
+      ctx.lineTo(markerX, markerY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(markerX, markerY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (distance < gate - 7) {
       ctx.textAlign = 'center';
