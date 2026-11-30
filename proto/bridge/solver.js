@@ -79,7 +79,7 @@ export function createBridgeScenario() {
   // Longitudinal deck chords (front bay 1-2 deck chord is fatigued/cracked)
   for (let i = 0; i < 4; i++) {
     addMember(deckF[i], deckF[i + 1], i === 1
-      ? { kind: 'damaged', maxTension: 21000, maxCompression: 18000 }
+      ? { kind: 'damaged', maxTension: 24500, maxCompression: 20825 }
       : { maxTension: 95000, maxCompression: 82000 });
     addMember(deckB[i], deckB[i + 1], { maxTension: 95000, maxCompression: 82000 });
   }
@@ -104,8 +104,8 @@ export function createBridgeScenario() {
   addMember(topF[4], deckF[3], diagOpts);
 
   addMember(topB[0], deckB[1], diagOpts);
-  addMember(topB[1], deckB[2], diagOpts);
-  addMember(topB[3], deckB[2], { kind: 'damaged', maxTension: 23500, maxCompression: 19500 });
+  addMember(topB[1], deckB[2], { maxTension: 31500, maxCompression: 26775 });
+  addMember(topB[3], deckB[2], { kind: 'damaged', maxTension: 24800, maxCompression: 21080 });
   addMember(topB[4], deckB[3], diagOpts);
 
   // Transverse floor beams & top struts (missing top strut at i=2 creates torsional twist)
@@ -128,6 +128,79 @@ export function createBridgeScenario() {
   ];
 
   return { nodes, members, byId, sockets, pierMid };
+}
+
+let cachedHealthyKeys = null;
+function getHealthyKeys() {
+  if (!cachedHealthyKeys) {
+    const sc = createBridgeScenario();
+    cachedHealthyKeys = new Set(
+      sc.members
+        .filter((m) => m.kind !== 'damaged' && m.kind !== 'brace')
+        .map((m) => [sc.nodes[m.a].id, sc.nodes[m.b].id].sort().join('|'))
+    );
+  }
+  return cachedHealthyKeys;
+}
+
+function parseSocketId(id) {
+  if (id === 'pierMid') return { pier: true, st: 2 };
+  return { pier: false, layer: id[0], side: id[1], st: Number(id[2]) };
+}
+
+/**
+ * Shared legal-brace rule used by both the UI picker and bridge-check.mjs:
+ * allows same-side 1-bay truss members, abutment-to-midspan cable stays,
+ * overhead top-chord portals, and under-deck pier struts (never through the roadway).
+ */
+export function isLegalBrace(idA, idB) {
+  if (!idA || !idB || idA === idB) return false;
+  const key = idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
+  if (getHealthyKeys().has(key)) return false;
+
+  const pa = parseSocketId(idA);
+  const pb = parseSocketId(idB);
+  if (pa.pier || pb.pier) {
+    const other = pa.pier ? pb : pa;
+    return other.layer === 'd' && Math.abs(other.st - 2) <= 1;
+  }
+  if (pa.side === pb.side) {
+    if (Math.abs(pa.st - pb.st) <= 1) return true;
+    const isStay = (end, mid) =>
+      (end.st === 0 || end.st === 4) && end.layer === 't' && mid.st === 2 && mid.layer === 'd';
+    return isStay(pa, pb) || isStay(pb, pa);
+  }
+  return pa.st === pb.st && pa.layer === 't' && pb.layer === 't';
+}
+
+/**
+ * Add a player-placed steel brace between two socket IDs using shared solver specs.
+ */
+export function addBraceMember(sim, idA, idB) {
+  const a = sim.byId[idA];
+  const b = sim.byId[idB];
+  if (a == null || b == null || a === b) {
+    throw new Error(`Invalid brace endpoint: ${idA}-${idB}`);
+  }
+  sim.members.push({
+    id: `brace:${idA}-${idB}`,
+    a,
+    b,
+    restLen: Math.hypot(
+      sim.nodes[b].x - sim.nodes[a].x,
+      sim.nodes[b].y - sim.nodes[a].y,
+      sim.nodes[b].z - sim.nodes[a].z
+    ),
+    compliance: 4.5e-8,
+    maxTension: 58000,
+    maxCompression: 48000,
+    kind: 'brace',
+    broken: false,
+    force: 0,
+    ratio: 0,
+    peakRatio: 0,
+    lambda: 0,
+  });
 }
 
 /**
@@ -279,30 +352,7 @@ export function runSimulation(braces = [], opts = {}) {
   const sim = createBridgeScenario();
 
   for (const [idA, idB] of braces) {
-    const a = sim.byId[idA];
-    const b = sim.byId[idB];
-    if (a == null || b == null || a === b) {
-      throw new Error(`Invalid brace endpoint: ${idA}-${idB}`);
-    }
-    sim.members.push({
-      id: `brace:${idA}-${idB}`,
-      a,
-      b,
-      restLen: Math.hypot(
-        sim.nodes[b].x - sim.nodes[a].x,
-        sim.nodes[b].y - sim.nodes[a].y,
-        sim.nodes[b].z - sim.nodes[a].z
-      ),
-      compliance: 6.0e-8,
-      maxTension: 58000,
-      maxCompression: 48000,
-      kind: 'brace',
-      broken: false,
-      force: 0,
-      ratio: 0,
-      peakRatio: 0,
-      lambda: 0,
-    });
+    addBraceMember(sim, idA, idB);
   }
 
   // Calm dead-load settle before the truck rolls onto the span
@@ -313,6 +363,7 @@ export function runSimulation(braces = [], opts = {}) {
 
   const totalSteps = Math.round(duration / FIXED_DT);
   let firstFailure = null;
+  let preFailureTop = null;
   let maxDeckDrop = 0;
   let collapsed = false;
 
@@ -320,7 +371,13 @@ export function runSimulation(braces = [], opts = {}) {
     const t = step * FIXED_DT;
     const truck = getTruckState(t, duration);
     const fail = stepBridgeFrame(sim, truck, true, t);
-    if (fail && !firstFailure) firstFailure = fail;
+    if (fail && !firstFailure) {
+      firstFailure = fail;
+      preFailureTop = [...sim.members]
+        .sort((a, b) => b.peakRatio - a.peakRatio)
+        .slice(0, 5)
+        .map((m) => ({ id: m.id, peakRatio: Number(m.peakRatio.toFixed(2)), broken: m.broken }));
+    }
 
     for (let i = 1; i <= 3; i++) {
       for (const prefix of ['dF', 'dB']) {
@@ -334,15 +391,18 @@ export function runSimulation(braces = [], opts = {}) {
 
   const brokenCount = sim.members.filter((m) => m.broken).length;
   const passed = !collapsed && brokenCount === 0;
+  const topStressed = [...sim.members]
+    .sort((a, b) => b.peakRatio - a.peakRatio)
+    .slice(0, 5)
+    .map((m) => ({ id: m.id, peakRatio: Number(m.peakRatio.toFixed(2)), broken: m.broken }));
+
   return {
     passed,
     collapsed,
     brokenCount,
     maxDeckDrop: Number(maxDeckDrop.toFixed(3)),
     firstFailure,
-    topStressed: [...sim.members]
-      .sort((a, b) => b.peakRatio - a.peakRatio)
-      .slice(0, 5)
-      .map((m) => ({ id: m.id, peakRatio: Number(m.peakRatio.toFixed(2)), broken: m.broken })),
+    preFailureTop: preFailureTop || topStressed,
+    topStressed,
   };
 }

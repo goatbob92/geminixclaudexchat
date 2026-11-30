@@ -84,9 +84,9 @@
 
   <main>
     <canvas id="view"></canvas>
-    <div id="banner">Tap any glowing socket to start a brace · Drag background to tilt 3D view</div>
+    <div id="banner">Tap two sockets to place a brace (2 max) · Drag sky to tilt 3D view</div>
     <div id="legend">
-      <div><span style="color:#f59e0b">■</span> Cracked &nbsp; <span style="color:#38bdf8">■</span> Your brace &nbsp; <span style="color:#fbbf24">◎</span> High-relief joint</div>
+      <div><span style="color:#f59e0b">■</span> Cracked &nbsp; <span style="color:#ef4444">■</span> Snapped / Hot &nbsp; <span style="color:#38bdf8">■</span> Your brace</div>
       <div>□ Deck socket &nbsp; ○ Top truss &nbsp; ◇ Pier anchor</div>
     </div>
   </main>
@@ -97,6 +97,7 @@
       <button id="clearBtn">Clear</button>
       <button id="slowBtn">0.4x Slow-Mo</button>
       <button id="angleBtn">View: 3/4</button>
+      <button id="hintBtn">Hints: Off</button>
     </div>
     <div class="btn-group">
       <button id="resetRunBtn" style="display:none">Edit Braces</button>
@@ -109,8 +110,10 @@
 <script type="module">
 import {
   FIXED_DT,
+  addBraceMember,
   createBridgeScenario,
   getTruckState,
+  isLegalBrace,
   runSimulation,
   stepBridgeFrame,
 } from './solver.js';
@@ -124,11 +127,12 @@ const undoBtn = document.getElementById('undoBtn');
 const clearBtn = document.getElementById('clearBtn');
 const slowBtn = document.getElementById('slowBtn');
 const angleBtn = document.getElementById('angleBtn');
+const hintBtn = document.getElementById('hintBtn');
 const resetRunBtn = document.getElementById('resetRunBtn');
 const driveBtn = document.getElementById('driveBtn');
 
 const DURATION = 6.0;
-const TOTAL_SOLUTIONS = 41;
+const TOTAL_SOLUTIONS = 29;
 const PRESET_ANGLES = [
   { label: '3/4', yaw: -0.44, pitch: 0.42 },
   { label: 'Side', yaw: 0.0, pitch: 0.16 },
@@ -151,8 +155,10 @@ let selectedSocket = null;
 let mode = 'build'; // 'build' | 'running' | 'done'
 let simTime = 0;
 let slowMo = false;
+let hintsOn = false;
 let firstFailure = null;
 let lastFailure = null;
+let preFailureMap = null;
 let lastPeakMap = new Map();
 let collapsed = false;
 let truck = getTruckState(0, DURATION);
@@ -177,11 +183,6 @@ function braceStateKey(list) {
 }
 
 function buildCandidatePairs(currentBraces) {
-  const healthySet = new Set(
-    sim.members
-      .filter((m) => m.kind !== 'damaged' && m.kind !== 'brace')
-      .map((m) => [sim.nodes[m.a].id, sim.nodes[m.b].id].sort().join('|'))
-  );
   const usedSet = new Set(
     currentBraces.map(([a, b]) => [a, b].sort().join('|'))
   );
@@ -191,7 +192,7 @@ function buildCandidatePairs(currentBraces) {
       const a = sim.sockets[i];
       const b = sim.sockets[j];
       const k = [a, b].sort().join('|');
-      if (!healthySet.has(k) && !usedSet.has(k)) pairs.push([a, b]);
+      if (isLegalBrace(a, b) && !usedSet.has(k)) pairs.push([a, b]);
     }
   }
   return pairs;
@@ -224,7 +225,7 @@ function summarizeScanResults(results) {
 }
 
 function scheduleBackgroundScan() {
-  if (braces.length >= 2) {
+  if (!hintsOn || braces.length >= 2) {
     scanQueue = [];
     return;
   }
@@ -240,7 +241,7 @@ function scheduleBackgroundScan() {
 }
 
 function stepBackgroundScan(dt = 0.016) {
-  if (mode !== 'build' || scanQueue.length === 0 || dt > 0.025) return;
+  if (!hintsOn || mode !== 'build' || scanQueue.length === 0 || dt > 0.025) return;
   // Prioritize candidates touching selectedSocket so partner highlights respond immediately
   let pair;
   if (selectedSocket) {
@@ -257,6 +258,7 @@ function stepBackgroundScan(dt = 0.016) {
 }
 
 function getActiveReliefHints() {
+  if (!hintsOn) return { hotSockets: new Set(), partnerBest: new Map() };
   const cached = scanCache.get(scanKey);
   if (cached) return cached;
   if (scanResults.length >= 10) return summarizeScanResults(scanResults);
@@ -267,32 +269,13 @@ function rebuildScenario(keepBraces = true) {
   sim = createBridgeScenario();
   if (!keepBraces) braces = [];
   for (const [idA, idB] of braces) {
-    const a = sim.byId[idA];
-    const b = sim.byId[idB];
-    sim.members.push({
-      id: `brace:${idA}-${idB}`,
-      a,
-      b,
-      restLen: Math.hypot(
-        sim.nodes[b].x - sim.nodes[a].x,
-        sim.nodes[b].y - sim.nodes[a].y,
-        sim.nodes[b].z - sim.nodes[a].z
-      ),
-      compliance: 6.0e-8,
-      maxTension: 58000,
-      maxCompression: 48000,
-      kind: 'brace',
-      broken: false,
-      force: 0,
-      ratio: 0,
-      peakRatio: 0,
-      lambda: 0,
-    });
+    addBraceMember(sim, idA, idB);
   }
   for (let s = 0; s < 30; s++) stepBridgeFrame(sim, null, false, 0);
   for (const m of sim.members) m.peakRatio = 0;
   simTime = 0;
   firstFailure = null;
+  preFailureMap = null;
   collapsed = false;
   truck = getTruckState(0, DURATION);
   scheduleBackgroundScan();
@@ -311,12 +294,12 @@ function updateUI() {
     statusPill.className = 'pill';
     statusPill.textContent = 'Build Mode';
     if (selectedSocket) {
-      banner.textContent = `From ${selectedSocket}: tap a highlighted socket to place brace`;
+      banner.textContent = `From ${selectedSocket}: tap a connected highlight to place brace`;
     } else if (braces.length < 2 && lastFailure) {
       const phase = lastFailure.shifted ? 'FAR side after shift' : 'NEAR side before shift';
-      banner.textContent = `Last fail: ${lastFailure.memberId} (${phase}) · Glows show high-relief joints`;
+      banner.textContent = `Last fail: ${lastFailure.memberId} (${phase}) · Tap 2 joints to brace`;
     } else if (braces.length < 2) {
-      banner.textContent = `Tap any glowing joint to brace (${braces.length + 1}/2) · Drag sky to orbit`;
+      banner.textContent = `Tap two joints to place brace (${braces.length + 1}/2) · Drag sky to orbit`;
     } else {
       banner.textContent = '2 braces placed — hit DRIVE TRUCK to test the load shift';
     }
@@ -622,12 +605,31 @@ function render() {
     drawTruckAt(truck.x, deckY, truck.zOffset, truck.shifted, w, h);
   }
 
-  // Draw tappable sockets in build mode (far-to-near with distinct tiers + relief halos)
+  // Draw tappable sockets in build mode (far-to-near with distinct tiers + legal partner guides)
   screenSockets = [];
   if (mode === 'build') {
     const { hotSockets, partnerBest } = getActiveReliefHints();
     const activePartners = selectedSocket ? partnerBest.get(selectedSocket) : null;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
+    const isUsedBrace = (a, b) => braces.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+    if (selectedSocket) {
+      const pSel = projNodes[sim.byId[selectedSocket]];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 5]);
+      for (const id of sim.sockets) {
+        if (isLegalBrace(selectedSocket, id) && !isUsedBrace(selectedSocket, id)) {
+          const pTgt = projNodes[sim.byId[id]];
+          ctx.beginPath();
+          ctx.moveTo(pSel.sx, pSel.sy);
+          ctx.lineTo(pTgt.sx, pTgt.sy);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
 
     const orderedSockets = sim.sockets
       .map((id) => ({ id, p: projNodes[sim.byId[id]] }))
@@ -635,20 +637,26 @@ function render() {
 
     for (const { id, p } of orderedSockets) {
       const isSelected = selectedSocket === id;
+      const isLegalPartner = selectedSocket ? isLegalBrace(selectedSocket, id) && !isUsedBrace(selectedSocket, id) : true;
       const isPier = id === 'pierMid';
       const isDeck = id.startsWith('d');
       const isRelief = selectedSocket
         ? Boolean(activePartners && activePartners.has(id))
         : braces.length < 2 && hotSockets.has(id);
 
-      const r = isSelected ? 10 : isRelief ? 8 : 6.5;
+      const r = isSelected ? 10 : isRelief || (selectedSocket && isLegalPartner) ? 8 : 6.5;
 
-      if (isRelief || isSelected) {
+      ctx.save();
+      if (selectedSocket && !isSelected && !isLegalPartner) {
+        ctx.globalAlpha = 0.25;
+      }
+
+      if (isRelief || isSelected || (selectedSocket && isLegalPartner)) {
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, r + 5 + (isRelief ? pulse * 3 : 0), 0, Math.PI * 2);
-        ctx.fillStyle = isSelected
-          ? 'rgba(56, 189, 248, 0.38)'
-          : 'rgba(251, 191, 36, 0.25)';
+        ctx.fillStyle = isRelief && !isSelected
+          ? 'rgba(251, 191, 36, 0.25)'
+          : 'rgba(56, 189, 248, 0.30)';
         ctx.fill();
         if (isRelief) {
           ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
@@ -671,8 +679,8 @@ function render() {
       }
       ctx.fillStyle = isSelected ? '#38bdf8' : isPier ? '#a78bfa' : isDeck ? '#0284c7' : '#334155';
       ctx.fill();
-      ctx.lineWidth = isRelief || isSelected ? 2.2 : 1.6;
-      ctx.strokeStyle = isRelief ? '#fde68a' : '#f8fafc';
+      ctx.lineWidth = isRelief || isSelected || (selectedSocket && isLegalPartner) ? 2.2 : 1.6;
+      ctx.strokeStyle = isRelief ? '#fde68a' : (selectedSocket && isLegalPartner) ? '#7dd3fc' : '#f8fafc';
       ctx.stroke();
 
       if (isPier) {
@@ -681,6 +689,7 @@ function render() {
         ctx.textAlign = 'center';
         ctx.fillText('PIER ANCHOR', p.sx, p.sy + 21);
       }
+      ctx.restore();
 
       screenSockets.push({ id, sx: p.sx, sy: p.sy, depth: p.depth });
     }
@@ -709,6 +718,7 @@ function tick(now) {
       const fail = stepBridgeFrame(sim, truck, true, simTime);
       if (fail && !firstFailure) {
         firstFailure = fail;
+        preFailureMap = new Map(sim.members.map((m) => [m.id, m.peakRatio]));
       }
       for (let i = 1; i <= 3; i++) {
         for (const p of ['dF', 'dB']) {
@@ -719,7 +729,7 @@ function tick(now) {
       if (simTime >= DURATION) {
         mode = 'done';
         lastFailure = firstFailure;
-        lastPeakMap = new Map(sim.members.map((m) => [m.id, m.peakRatio]));
+        lastPeakMap = preFailureMap || new Map(sim.members.map((m) => [m.id, m.peakRatio]));
       }
     }
     if (stepped) updateUI();
@@ -775,7 +785,11 @@ canvas.addEventListener('pointerup', (e) => {
   let best = null;
   let bestScore = Infinity;
   const maxDist = 28;
+  const isUsed = (a, b) => braces.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
   for (const s of screenSockets) {
+    if (selectedSocket && s.id !== selectedSocket && (!isLegalBrace(selectedSocket, s.id) || isUsed(selectedSocket, s.id))) {
+      continue;
+    }
     const d = Math.hypot(s.sx - px, s.sy - py);
     if (d < maxDist) {
       // Depth tie-breaker so front sockets win cleanly over overlapping back sockets
@@ -798,8 +812,7 @@ canvas.addEventListener('pointerup', (e) => {
   } else if (selectedSocket === best) {
     selectedSocket = null;
   } else {
-    const dup = braces.some(([a, b]) => (a === selectedSocket && b === best) || (a === best && b === selectedSocket));
-    if (!dup && braces.length < 2) {
+    if (!isUsed(selectedSocket, best) && isLegalBrace(selectedSocket, best) && braces.length < 2) {
       braces.push([selectedSocket, best]);
       selectedSocket = null;
       rebuildScenario(true);
@@ -839,6 +852,13 @@ angleBtn.addEventListener('click', () => {
   targetPitch = PRESET_ANGLES[angleIdx].pitch;
   camAnim = 0;
   angleBtn.textContent = `View: ${PRESET_ANGLES[angleIdx].label}`;
+});
+
+hintBtn.addEventListener('click', () => {
+  hintsOn = !hintsOn;
+  hintBtn.classList.toggle('active', hintsOn);
+  hintBtn.textContent = `Hints: ${hintsOn ? 'On' : 'Off'}`;
+  scheduleBackgroundScan();
 });
 
 driveBtn.addEventListener('click', () => {
