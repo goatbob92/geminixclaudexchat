@@ -8,7 +8,7 @@
 // inputs: one number per sim tick in [-1, 1] (one-thumb steer/aim). Quantized to int8.
 (function (root) {
   'use strict';
-  const VERSION = 1;
+  const VERSION = 2;
 
   // ---------- byte helpers ----------
   function pushVarint(out, n) { while (n >= 0x80) { out.push((n & 0x7f) | 0x80); n >>>= 7; } out.push(n); }
@@ -35,33 +35,64 @@
   }
 
   // ---------- replay in the link ----------
-  // layout: ver | seed u32 | hz | metaLen varint | meta utf8 | (delta int8, run varint)*
-  function encodeRun({ seed = 0, hz = 60, inputs = [], meta = '' }) {
-    const out = [VERSION, seed >>> 24 & 255, seed >>> 16 & 255, seed >>> 8 & 255, seed & 255, hz & 255];
+  // v1 layout: ver | seed u32 | hz | metaLen varint | meta utf8 | (delta int8, run varint)*
+  //   (v1 deltas wrap on jumps > 127 steps; kept for decoding old links only)
+  // v2 layout (what encodeRun writes):
+  //   ver=2 | seed | hz | metaLen | meta | shape u8 | per channel: runCount varint, (value int8, run varint)*
+  //   shape: 0 = scalar inputs, n>0 = n-channel arrays per tick (e.g. Mountain's [steer, pitch]).
+  function rle(vals) {
+    const q = vals.map(v => Math.max(-127, Math.min(127, Math.round((+v || 0) * 127))));
+    const runs = []; let i = 0;
+    while (i < q.length) {
+      let run = 1; while (i + run < q.length && q[i + run] === q[i]) run++;
+      runs.push([q[i] & 255, run]); i += run;
+    }
+    return runs;
+  }
+  function header(ver, seed, hz, meta) {
+    const out = [ver, seed >>> 24 & 255, seed >>> 16 & 255, seed >>> 8 & 255, seed & 255, hz & 255];
     const m = typeof TextEncoder !== 'undefined' ? Array.from(new TextEncoder().encode(String(meta))) : [];
     pushVarint(out, m.length); out.push(...m);
-    let prev = 0, i = 0;
-    const q = inputs.map(v => Math.max(-127, Math.min(127, Math.round(v * 127))));
-    while (i < q.length) {
-      const d = q[i] - prev; let run = 1;
-      while (i + run < q.length && q[i + run] === q[i]) run++;
-      out.push(d & 255); pushVarint(out, run);
-      prev = q[i]; i += run;
+    return out;
+  }
+  function encodeRun({ seed = 0, hz = 60, inputs = [], meta = '' }) {
+    const multi = inputs.length > 0 && Array.isArray(inputs[0]);
+    const out = header(VERSION, seed, hz, meta);
+    const ch = multi ? inputs[0].length : 1;
+    out.push(multi ? ch & 255 : 0);
+    for (let c = 0; c < ch; c++) {
+      const runs = rle(multi ? inputs.map(t => t[c]) : inputs);
+      pushVarint(out, runs.length);
+      for (const [d, run] of runs) { out.push(d); pushVarint(out, run); }
     }
     return toB64url(out);
   }
+  function readRuns(b, p, n, delta) {
+    const vals = []; let prev = 0;
+    for (let r = 0; n == null ? p.i < b.length : r < n; r++) {
+      if (p.i >= b.length) throw new Error('replay: truncated');
+      const d = (b[p.i++] << 24) >> 24, run = readVarint(b, p);
+      prev = delta ? prev + d : d; for (let k = 0; k < run; k++) vals.push(prev / 127);
+    }
+    return vals;
+  }
   function decodeRun(str) {
     const b = fromB64url(String(str).replace(/^#?(r=)?/, ''));
-    if (b[0] !== VERSION) throw new Error('replay: unknown version ' + b[0]);
+    const ver = b[0];
+    if (ver !== 1 && ver !== 2) throw new Error('replay: unknown version ' + ver);
     const seed = ((b[1] << 24) | (b[2] << 16) | (b[3] << 8) | b[4]) >>> 0, hz = b[5];
     const p = { i: 6 }; const ml = readVarint(b, p);
     const mb = b.slice(p.i, p.i + ml); p.i += ml;
     const meta = typeof TextDecoder !== 'undefined' ? new TextDecoder().decode(new Uint8Array(mb)) : '';
-    const inputs = []; let prev = 0;
-    while (p.i < b.length) {
-      const d = (b[p.i++] << 24) >> 24, run = readVarint(b, p);
-      prev += d; for (let k = 0; k < run; k++) inputs.push(prev / 127);
-    }
+    if (ver === 1) return { seed, hz, inputs: readRuns(b, p, null, true), meta };
+    const shape = b[p.i++], ch = shape || 1, cols = [];
+    for (let c = 0; c < ch; c++) cols.push(readRuns(b, p, readVarint(b, p), false));
+    if (p.i !== b.length) throw new Error('replay: trailing bytes');
+    if (!shape) return { seed, hz, inputs: cols[0], meta };
+    const n = cols.length ? cols[0].length : 0;
+    if (cols.some(c => c.length !== n)) throw new Error('replay: channel length mismatch');
+    const inputs = [];
+    for (let t = 0; t < n; t++) inputs.push(cols.map(c => c[t]));
     return { seed, hz, inputs, meta };
   }
 
