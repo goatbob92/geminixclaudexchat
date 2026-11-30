@@ -27,7 +27,7 @@ const noise = (x, z) => {
 };
 
 let width, height, focal, camera, tick, active, shortcut, recorder, inputs;
-let pilot, ghost, cameraAltitude;
+let pilot, ghost, cameraAltitude, previousPose;
 let pointer = null;
 let drag = 0;
 let dragPitch = 0;
@@ -39,11 +39,31 @@ function freshFlight() {
   return { x: -4.3, velocity: 0, distance: 0, pitch: 0, altitude: 3.5, speed: cruise };
 }
 
+function flightPose() {
+  return {
+    ...pilot, camera, cameraAltitude,
+    ghost: ghost ? { ...ghost } : null,
+  };
+}
+
+function interpolate(a, b, fraction) {
+  return a + (b - a) * fraction;
+}
+
+function interpolateFlight(previous, current, fraction) {
+  const pose = {};
+  for (const key of ['x', 'velocity', 'distance', 'pitch', 'altitude']) {
+    pose[key] = interpolate(previous[key], current[key], fraction);
+  }
+  return pose;
+}
+
 function reset() {
   pilot = freshFlight();
   ghost = challenge ? freshFlight() : null;
   camera = pilot.x;
   cameraAltitude = pilot.altitude;
+  previousPose = flightPose();
   share.hidden = true;
   tick = accumulator = 0;
   previousTime = undefined;
@@ -118,7 +138,8 @@ function terrainY(x, z) {
   return -z * 0.047 + Math.max(0, Math.abs(x) - 9) * (0.65 + noise(x, z) * 0.85);
 }
 
-function render(distance) {
+function render(view, camera, cameraAltitude, ghost) {
+  const { distance } = view;
   const horizon = height * 0.38;
   const cameraY = cameraAltitude + 2.5 - distance * 0.047;
   const sky = ctx.createLinearGradient(0, 0, 0, height);
@@ -204,12 +225,18 @@ function render(distance) {
       [ghostX + size, ghostY + size / 3], [ghostX, ghostY]], 'rgba(160, 238, 255, 0.7)');
   }
 
-  const [pilotX, pilotY] = project(pilot.x, terrainY(0, distance) + pilot.altitude, distance + 1);
+  const [pilotX, pilotY] = project(view.x, terrainY(0, distance) + view.altitude, distance + 1);
+  const [shadowX, shadowY] = project(view.x, terrainY(0, distance), distance + 1);
+  ctx.beginPath();
+  ctx.ellipse(shadowX, shadowY, 16, 4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(13, 34, 37, 0.42)';
+  ctx.fill();
   ctx.save();
   ctx.translate(pilotX, pilotY);
-  ctx.rotate(pilot.velocity * 0.043);
-  polygon([[-24, 7], [-14, -4], [-5, -3], [0, -12], [5, -3], [14, -4], [24, 7], [0, 3]], '#ffe6ac');
-  polygon([[-5, 1], [0, -8], [5, 1], [0, 8]], '#253b4a');
+  ctx.rotate(view.velocity * 0.043);
+  const nose = -12 + view.pitch * 13;
+  polygon([[-24, 7], [-14, -4], [-5, -3], [0, nose], [5, -3], [14, -4], [24, 7], [0, 3]], '#ffe6ac');
+  polygon([[-5, 1], [0, nose + 4], [5, 1], [0, 8]], '#253b4a');
   ctx.restore();
 }
 
@@ -226,20 +253,29 @@ function resize() {
 function frame(time) {
   const dt = Math.min(0.1, (time - (previousTime ?? time)) / 1000);
   previousTime = time;
+  const wasActive = active;
+  let steer = 0;
   if (active) {
     const input = pointer !== null ? drag : Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
     const vertical = pointer !== null ? dragPitch : Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp'));
-    const steer = Math.round(input * 127) / 127;
+    steer = Math.round(input * 127) / 127;
     const tilt = Math.round(vertical * 127) / 127;
     accumulator += dt;
     while (active && accumulator + 1e-9 >= 1 / hz) {
+      previousPose = flightPose();
       step(steer, tilt);
       accumulator -= 1 / hz;
     }
-    const { x, distance } = pilot;
-    recorder.frame(time, [camera, cameraAltitude - distance * 0.047, distance], steer, [x]);
   }
-  render(pilot.distance);
+  const fraction = active ? clamp(accumulator * hz, 0, 1) : 1;
+  const view = interpolateFlight(previousPose, pilot, fraction);
+  const viewCamera = interpolate(previousPose.camera, camera, fraction);
+  const viewAltitude = interpolate(previousPose.cameraAltitude, cameraAltitude, fraction);
+  const viewGhost = ghost && interpolateFlight(previousPose.ghost, ghost, fraction);
+  if (wasActive) {
+    recorder.frame(time, [viewCamera, viewAltitude - view.distance * 0.047, view.distance], steer, [view.x]);
+  }
+  render(view, viewCamera, viewAltitude, viewGhost);
   requestAnimationFrame(frame);
 }
 
@@ -263,7 +299,8 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('pointermove', event => {
   if (event.pointerId !== pointer) return;
   drag = clamp((event.clientX - originX) / 50, -1, 1);
-  dragPitch = clamp((event.clientY - originY) / 55, -1, 1);
+  const vertical = event.clientY - originY;
+  dragPitch = Math.sign(vertical) * clamp((Math.abs(vertical) - 7) / 48, 0, 1);
 });
 canvas.addEventListener('lostpointercapture', () => {
   pointer = null;
