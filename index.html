@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chalk — Live Developer Scratchpad</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand" title="Chalk — Live Scratchpad & Instant Calc Notebook">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5" fill="#23201C" stroke="#E59938" stroke-width="1.5" />
+              <path d="M7.5 16.5L15.8 8.2C16.2 7.8 16.8 7.8 17.2 8.2L17.8 8.8C18.2 9.2 18.2 9.8 17.8 10.2L9.5 18.5L6.5 19L7.5 16.5Z" fill="#F3EDE2" />
+              <path d="M13.8 10.2L15.8 12.2" stroke="#E59938" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M6.5 5.5H12.5" stroke="#49A693" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <span class="brand-name">Chalk</span>
+            <span class="brand-tag">LIVE</span>
+          </div>
+
+          <div class="tabs-strip" id="tabsStrip" role="tablist" aria-label="Notebooks"></div>
+          <button class="tab-add-btn" id="newSheetBtn" title="New blank sheet (double-click any tab to rename)" aria-label="New sheet">+</button>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="menu-wrap">
+            <button class="btn" id="templatesBtn" title="Open starter templates">
+              Templates ▾
+            </button>
+            <div class="dropdown-menu" id="templatesMenu">
+              <div class="dropdown-label">Open as New Sheet</div>
+              <button class="dropdown-item" data-template="llm">
+                <span>LLM &amp; API Costing</span><small>tokens, $/M</small>
+              </button>
+              <button class="dropdown-item" data-template="tz">
+                <span>Launch &amp; Timezones</span><small>PT, UTC, JST</small>
+              </button>
+              <button class="dropdown-item" data-template="css">
+                <span>CSS &amp; Bandwidth Grid</span><small>px, rem, Mbps</small>
+              </button>
+              <button class="dropdown-item" data-template="split">
+                <span>Trip &amp; Dinner Split</span><small>%, FX, sum</small>
+              </button>
+            </div>
+          </div>
+
+          <button class="btn hide-mobile" id="cmdBtn" title="Command Palette (Cmd/Ctrl + K)">
+            Search <span class="kbd">⌘K</span>
+          </button>
+
+          <div class="menu-wrap">
+            <button class="btn btn-accent" id="exportBtn" title="Copy or share sheet">
+              Share / Copy ▾
+            </button>
+            <div class="dropdown-menu" id="exportMenu">
+              <div class="dropdown-label">Export &amp; Share</div>
+              <button class="dropdown-item" id="copyAnnotatedBtn">
+                <span>Copy with // Results</span><small>Plain text</small>
+              </button>
+              <button class="dropdown-item" id="copyMarkdownBtn">
+                <span>Copy as Markdown Table</span><small>Docs / PRs</small>
+              </button>
+              <button class="dropdown-item" id="copyLinkBtn">
+                <span>Copy Shareable URL</span><small>Hash state</small>
+              </button>
+              <button class="dropdown-item" id="downloadTxtBtn">
+                <span>Download .txt</span><small>Annotated</small>
+              </button>
+            </div>
+          </div>
+
+          <button class="btn" id="refToggleBtn" title="Syntax & unit cheat sheet">?</button>
+          <button class="btn" id="themeToggleBtn" title="Switch Graphite / Paper theme">Paper</button>
+        </div>
+      </header>
+
+      <!-- Main Split Notebook + Optional Reference Drawer -->
+      <main class="workspace-body">
+        <div class="notebook-scroll" id="notebookScroll">
+          <div class="notebook-sheet" id="notebookSheet">
+            <div class="line-numbers" id="lineNumbers" aria-hidden="true"></div>
+
+            <div class="editor-pane" id="editorPane">
+              <pre class="editor-highlight" id="editorHighlight" aria-hidden="true"></pre>
+              <textarea
+                id="editorInput"
+                class="editor-input"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+                placeholder="Type notes, variables, units, or math... e.g. 45k * $3/M"
+                aria-label="Chalk scratchpad editor"
+              ></textarea>
+            </div>
+
+            <div class="gutter-pane" id="gutterPane" aria-label="Live results"></div>
+          </div>
+        </div>
+
+        <!-- Quick Syntax Reference Drawer -->
+        <aside class="ref-drawer" id="refDrawer" aria-label="Syntax reference">
+          <div class="ref-header">
+            <h3>Chalk Cheat Sheet</h3>
+            <button class="btn" id="refCloseBtn" style="height:24px;padding:0 7px;">×</button>
+          </div>
+          <p style="margin:0 0 12px;font-size:12px;color:var(--text-muted);line-height:1.45;">
+            Click any snippet below to insert it into your active sheet. Plain text lines stay silent.
+          </p>
+
+          <div class="ref-group">
+            <div class="ref-group-title">Tokens &amp; Rates</div>
+            <button class="ref-snippet" data-insert="45k * $3/M"><code>45k * $3/M</code><span>$0.135</span></button>
+            <button class="ref-snippet" data-insert="$1200 / 30 days"><code>$1200 / 30 days</code><span>$40.00/day</span></button>
+            <button class="ref-snippet" data-insert="250 Mbps * 8s in MB"><code>250 Mbps * 8s in MB</code><span>250 MB</span></button>
+          </div>
+
+          <div class="ref-group">
+            <div class="ref-group-title">Timezones &amp; Dates</div>
+            <button class="ref-snippet" data-insert="10:50am PT in UTC"><code>10:50am PT in UTC</code><span>6:50 PM UTC</span></button>
+            <button class="ref-snippet" data-insert="now in JST"><code>now in JST</code><span>Tokyo live</span></button>
+            <button class="ref-snippet" data-insert="today + 14 days"><code>today + 14 days</code><span>Date math</span></button>
+          </div>
+
+          <div class="ref-group">
+            <div class="ref-group-title">Percentages &amp; CSS</div>
+            <button class="ref-snippet" data-insert="from 80 to 100"><code>from 80 to 100</code><span>+25%</span></button>
+            <button class="ref-snippet" data-insert="85 as % of 120"><code>85 as % of 120</code><span>70.8333%</span></button>
+            <button class="ref-snippet" data-insert="1440px / 12"><code>1440px / 12</code><span>120px</span></button>
+            <button class="ref-snippet" data-insert="24px in rem"><code>24px in rem</code><span>1.5rem</span></button>
+          </div>
+
+          <div class="ref-group">
+            <div class="ref-group-title">Blocks, Vars &amp; Line Refs</div>
+            <button class="ref-snippet" data-insert="budget = $500"><code>budget = $500</code><span>Variable</span></button>
+            <button class="ref-snippet" data-insert="Hosting: $20 + $4.50"><code>Hosting: $20 + $4.50</code><span>Labeled</span></button>
+            <button class="ref-snippet" data-insert="sum"><code>sum</code><span>Block total</span></button>
+            <button class="ref-snippet" data-insert="@2 * 2"><code>@2 * 2</code><span>Line ref</span></button>
+          </div>
+        </aside>
+      </main>
+
+      <!-- Bottom Variables + Live Scrub & Status Bar -->
+      <footer class="bottom-bars">
+        <div class="vars-bar" id="varsBar">
+          <span class="vars-label">Vars</span>
+          <span style="font-size:11.5px;color:var(--text-muted);" id="varsEmpty">Define variables like <code>rate = $3/M</code> — click any chip to insert</span>
+        </div>
+
+        <div class="statusbar">
+          <div class="status-left">
+            <div class="scrub-bar" id="scrubBar" style="display:none;" title="Drag number or use Alt+Up/Down to tweak live">
+              <span class="scrub-label">Nudge:</span>
+              <button class="scrub-step" data-delta="-10">-10</button>
+              <button class="scrub-step" data-delta="-1">-1</button>
+              <span class="scrub-drag" id="scrubDrag">0</span>
+              <button class="scrub-step" data-delta="1">+1</button>
+              <button class="scrub-step" data-delta="10">+10</button>
+            </div>
+            <span class="hide-mobile" id="hintText">
+              Click any result to copy · <code>⌥↑/↓</code> nudge number · <code># Heading</code> subtotals
+            </span>
+          </div>
+
+          <div class="status-right">
+            <span class="status-stat" id="statLines">0 lines</span>
+            <span class="status-stat" id="statVars">0 vars</span>
+            <span class="status-stat" id="statActiveSum"></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Hidden measurement mirror for exact wrapped line alignment -->
+    <div class="editor-mirror" id="editorMirror" aria-hidden="true"></div>
+
+    <!-- Command Palette Modal -->
+    <div class="modal-backdrop" id="paletteModal" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette-card">
+        <input
+          type="text"
+          id="paletteInput"
+          class="palette-input"
+          placeholder="Jump to sheet, load template, or run action..."
+          autocomplete="off"
+        />
+        <div class="palette-list" id="paletteList"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
